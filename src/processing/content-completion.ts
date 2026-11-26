@@ -310,22 +310,41 @@ export function resolveContentCompletionLimits(
   };
 }
 
+/** Bloomberg media paths observed in the historical Completion samples; URL parsing is authoritative. */
+export function isBloombergMediaCompletionUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase();
+    return (
+      (hostname === 'bloomberg.com' || hostname.endsWith('.bloomberg.com')) &&
+      (url.pathname.startsWith('/news/audio/') || url.pathname.startsWith('/news/videos/'))
+    );
+  } catch {
+    // Invalid URLs retain the previous Completion behavior.
+    return false;
+  }
+}
+
+/** Read only identity/URL before ranking, so excluded media consume neither source nor global slots. */
+async function eligibleCompletionIds(
+  queryable: Pick<Pool | PoolClient, 'query'>,
+  options: ContentCompletionOptions,
+): Promise<string[]> {
+  const result = await queryable.query<{ id: string; url: string }>(
+    `select ra.id, ra.url from raw_articles ra
+      join sources s on s.id = ra.source_id
+      where ${ELIGIBILITY}`,
+    values(options),
+  );
+  return result.rows.filter((row) => !isBloombergMediaCompletionUrl(row.url)).map((row) => row.id);
+}
+
 /** 单独统计完整候选池，用于区分实际处理量与受限后的待处理余量。 */
 export async function countCompletionCandidates(
   queryable: Pick<Pool | PoolClient, 'query'>,
   options: ContentCompletionOptions = {},
 ): Promise<number> {
-  const result = await queryable.query<{ count: number | string }>(
-    `
-      select count(*)::int as count
-      from raw_articles ra
-      join sources s on s.id = ra.source_id
-      where ${ELIGIBILITY}
-    `,
-    values(options),
-  );
-
-  return Number(result.rows[0]?.count ?? 0);
+  return (await eligibleCompletionIds(queryable, options)).length;
 }
 
 /**
@@ -336,6 +355,8 @@ export async function loadCompletionCandidates(
   options: ContentCompletionOptions,
 ): Promise<Candidate[]> {
   const limits = resolveContentCompletionLimits(options);
+  const eligibleIds = await eligibleCompletionIds(queryable, options);
+  if (!eligibleIds.length) return [];
   const result = await queryable.query<Candidate>(
     `
       with ranked as (
@@ -354,6 +375,7 @@ export async function loadCompletionCandidates(
         from raw_articles ra
         join sources s on s.id = ra.source_id
         where ${ELIGIBILITY}
+          and ra.id = any($7::uuid[])
       )
       select id, "sourceName", title, url, "contentText"
       from ranked
@@ -361,7 +383,7 @@ export async function loadCompletionCandidates(
       order by source_rank asc, "sourceName" asc
       limit $6
     `,
-    [...values(options), limits.perSourceLimit, limits.limit],
+    [...values(options), limits.perSourceLimit, limits.limit, eligibleIds],
   );
 
   return result.rows;

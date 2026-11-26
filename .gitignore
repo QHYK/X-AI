@@ -6,6 +6,7 @@ node_modules/
 *.tsbuildinfo
 *.log
 runtime/
+spikes/bloomberg-completion/
 gmail-oauth-client.json
 # Gmail Desktop OAuth credentials; samples/tokens are covered by runtime/.
 /client_secret*.json

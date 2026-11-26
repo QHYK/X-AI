@@ -228,7 +228,7 @@ const completionDb = {
   query: async (sql: string) => {
     assert.match(sql, /collection_method.*<> 'email'/);
     assert.match(sql, /content_type.*non_content/);
-    return { rows: [{ count: 0 }] };
+    return { rows: [] };
   },
 } as unknown as Pool;
 assert.equal(await countCompletionCandidates(completionDb), 0);

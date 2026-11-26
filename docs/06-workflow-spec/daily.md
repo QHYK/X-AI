@@ -274,6 +274,8 @@ content sufficient?
 
 所有持久化 Source 的 `collection_method = Email`（忽略大小写及首尾空白）均跳过 Content Completion；不抓取邮件中的外部链接、不覆盖邮件正文。非 Email 的 `non_content` 同样不补全，其余来源行为不变。
 
+标准 URL 解析后，hostname 为 `bloomberg.com` 或其合法子域，且 pathname 以 `/news/audio/` 或 `/news/videos/` 开头的文章不进入 Completion 候选，不依赖 Source Name / ID。URL 预筛选发生在 source 排名、per-source / 总 limit 和 Pool 分配之前；候选数与剩余数使用同一规则。非法 URL、其他域名或其他路径保持既有行为。此排除仅用于 Completion，不写 Raw、不算抓取失败，也不影响 RSS Collection 或后续 Stage 1。
+
 典型情况：
 
 ```text

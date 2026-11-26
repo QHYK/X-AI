@@ -141,7 +141,9 @@
     "test:newsletter-parser-ui": "tsx scripts/test-newsletter-parser-ui.ts",
     "reparse:gmail": "tsx scripts/reparse-gmail.ts",
     "test:gmail-information": "tsx scripts/test-gmail-information-templates.ts",
-    "test:daily-collection": "tsx scripts/test-daily-collection.ts"
+    "test:daily-collection": "tsx scripts/test-daily-collection.ts",
+    "analyze:content-completion": "tsx scripts/analyze-content-completion.ts",
+    "test:content-completion-reliability": "tsx scripts/test-content-completion-reliability.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

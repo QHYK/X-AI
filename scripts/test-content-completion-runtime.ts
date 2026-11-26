@@ -1,9 +1,11 @@
+import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Pool } from 'pg';
 import {
   countCompletionCandidates,
+  isBloombergMediaCompletionUrl,
   loadCompletionCandidates,
   summarizeCompletionResults,
   type ContentCompletionResult,
@@ -30,7 +32,12 @@ let countCall = 0;
 const countQueryable = createQueryable(async (text, values) => {
   countQueries.push({ text, values });
   countCall += 1;
-  return { rows: [{ count: countCall === 1 ? 12 : 9 }] };
+  return {
+    rows: Array.from({ length: countCall === 1 ? 12 : 9 }, (_, i) => ({
+      id: String(i),
+      url: 'https://example.test/news',
+    })),
+  };
 });
 const completionOptions = {
   sourceNames: ['Example Source'],
@@ -63,12 +70,12 @@ checks.push({
   name: 'selected count is constrained by per-source limit and total limit',
   passed:
     selected.length === 2 &&
-    selectionQueries[0]?.text.includes('source_rank <= $5') === true &&
-    !selectionQueries[0]?.text.includes('full_content_text') &&
-    selectionQueries[0]?.text.includes('limit $6') === true &&
-    selectionQueries[0]?.values?.[4] === 1 &&
-    selectionQueries[0]?.values?.[5] === 2,
-  detail: selectionQueries[0],
+    selectionQueries[1]?.text.includes('source_rank <= $5') === true &&
+    !selectionQueries[1]?.text.includes('full_content_text') &&
+    selectionQueries[1]?.text.includes('limit $6') === true &&
+    selectionQueries[1]?.values?.[4] === 1 &&
+    selectionQueries[1]?.values?.[5] === 2,
+  detail: selectionQueries[1],
 });
 
 const resultCounts = summarizeCompletionResults([
@@ -243,3 +250,104 @@ async function writeFixture(
   });
   await writeContentCompletionRuntime(runDir, artifact);
 }
+
+// Real observed media paths; hostname/path parsing must not inspect source names or URL query text.
+for (const url of [
+  'https://www.bloomberg.com/news/audio/2026-10-28/stock-movers-alphabet-microsoft-fedex-podcast',
+  'https://www.bloomberg.com/news/videos/2026-11-14/-digital-spacex-catches-starship-in-novel-landing',
+  'https://bloomberg.com/news/audio/test?utm_source=rss',
+  'https://WWW.BLOOMBERG.COM/news/videos/test?foo=bar',
+  'https://media.bloomberg.com/news/audio/test',
+])
+  assert.equal(isBloombergMediaCompletionUrl(url), true, url);
+for (const url of [
+  'https://www.bloomberg.com/news/articles/2026-11-01/story',
+  'https://www.bloomberg.com/opinion/articles/2026-11-12/jensen-huang-resigns-he-failed-nvidia-long-before-his-affair',
+  'https://www.bloomberg.com/news/newsletters/2026-11-04/markets-spike',
+  'https://www.bloomberg.com/news/live-blog/2026-11-02/apple-earnings',
+  'https://www.bloomberg.com/graphics/2026-opinion-the-coolest-thing-in-climate-tech',
+  'https://www.bloomberg.com/news/features/story',
+  'https://www.bloomberg.com/letters/2026-11-16/story',
+  'https://example.com/news/audio/test',
+  'https://notbloomberg.com/news/videos/test',
+  'https://bloomberg.com.evil.test/news/audio/test',
+  'https://bloomberg.com/news/articles/test?next=/news/audio/test',
+  'https://bloomberg.com/news/audio-book/test',
+  'https://bloomberg.com/news/videos',
+  '/news/audio/test',
+  'invalid URL',
+])
+  assert.equal(isBloombergMediaCompletionUrl(url), false, url);
+const beforeLimit = [
+  {
+    id: 'audio',
+    sourceName: 'Unrelated aggregator',
+    sourceId: 'a',
+    url: 'https://bloomberg.com/news/audio/test',
+    contentText: 'RSS unchanged',
+  },
+  {
+    id: 'news',
+    sourceName: 'Unrelated aggregator',
+    sourceId: 'a',
+    url: 'https://bloomberg.com/news/articles/test',
+    contentText: 'RSS news',
+  },
+  {
+    id: 'video',
+    sourceName: 'Bloomberg',
+    sourceId: 'b',
+    url: 'https://bloomberg.com/news/videos/test',
+    contentText: 'RSS unchanged',
+  },
+  {
+    id: 'opinion',
+    sourceName: 'Bloomberg',
+    sourceId: 'b',
+    url: 'https://bloomberg.com/opinion/articles/test',
+    contentText: 'RSS opinion',
+  },
+];
+const preserved = structuredClone(beforeLimit);
+const slotsDb = createQueryable(async (sql, parameters) => {
+  if (sql.includes('select ra.id, ra.url')) return { rows: beforeLimit };
+  assert.ok(sql.includes('and ra.id = any($7::uuid[])'));
+  assert.ok(sql.indexOf('and ra.id = any($7::uuid[])') < sql.indexOf('where source_rank <= $5'));
+  assert.deepEqual(parameters?.[6], ['news', 'opinion']);
+  // Apply the SQL allowlist before simulating row_number()/source and total limits.
+  const allowed = beforeLimit.filter((r) => (parameters?.[6] as string[]).includes(r.id));
+  const sourceCounts = new Map<string, number>();
+  return {
+    rows: allowed
+      .filter((r) => {
+        const rank = (sourceCounts.get(r.sourceId) ?? 0) + 1;
+        sourceCounts.set(r.sourceId, rank);
+        return rank <= Number(parameters?.[4]);
+      })
+      .slice(0, Number(parameters?.[5])),
+  };
+});
+assert.equal(await countCompletionCandidates(slotsDb), 2);
+assert.deepEqual(
+  (await loadCompletionCandidates(slotsDb, { limit: 2, perSourceLimit: 1 })).map((r) => r.id),
+  ['news', 'opinion'],
+);
+assert.deepEqual(
+  beforeLimit,
+  preserved,
+  'Eligibility must never mutate RSS content or mark an article ignored/failed.',
+);
+let allExcludedQueries = 0;
+const excludedDb = createQueryable(async () => {
+  allExcludedQueries++;
+  return { rows: [beforeLimit[0]] };
+});
+assert.deepEqual(await loadCompletionCandidates(excludedDb, { limit: 1 }), []);
+assert.equal(
+  allExcludedQueries,
+  1,
+  'No limited selection or paid work for an entirely excluded cohort.',
+);
+console.log(
+  'PASS Bloomberg standard URL boundaries, invalid/non-Bloomberg preservation, source-name independence and exclusion before both limits.',
+);

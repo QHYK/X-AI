@@ -40,7 +40,7 @@ const text = (n: number) =>
 function db(candidates: ReturnType<typeof candidate>[]) {
   return {
     query: async (sql: string, args: unknown[] = []) => {
-      if (sql.includes('select count(*)::int')) return { rows: [{ count: candidates.length }] };
+      if (sql.includes('select ra.id, ra.url')) return { rows: candidates };
       if (sql.includes('with ranked as')) return { rows: candidates };
       if (sql.includes('update raw_articles')) {
         if (args[3] === 'writefail')

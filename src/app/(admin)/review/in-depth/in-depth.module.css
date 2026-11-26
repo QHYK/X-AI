@@ -298,7 +298,7 @@
 
 /* Review-only scroll panes; shared cards elsewhere keep their natural height. */
 .inDepthGrid {
-  height: max(420px, calc(100dvh - 260px));
+  height: 100vh;
   align-items: stretch;
 }
 .inDepthListPane,

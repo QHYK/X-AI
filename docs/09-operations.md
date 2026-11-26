@@ -364,6 +364,19 @@ npm run eval:stage3:long-form -- --run-id=UUID
 
 Scope 的时间含义和 current/historical 行为在 [Workflow Overview](02-workflow-overview.md) 定义，不在本文件复述。
 
+### Content Completion Source Reliability（只读，未来要删除）
+
+```bash
+npm run analyze:content-completion
+npm run analyze:content-completion -- --days=7 --min-samples=10 --output=runtime/reports/completion-analysis
+```
+
+默认最近 30 个滚动自然日（按执行时 UTC 时间划定半开区间）；`--as-of=ISO` 固定窗口终点，`--runtime=目录` 指定已有 Content Completion artifacts；`--snapshot=JSON文件` 可离线读取同形状分析输入，不连接数据库。脚本在 repeatable-read / read-only 事务中读取 Source、Raw Completion 最新元数据及运行汇总；不调用 Firecrawl / LLM、不修改数据库。输出终端表和 `report.md`、`sources.csv`、`summary.json`，默认目录为 `runtime/reports/content-completion-reliability/<UTC timestamp>/`。
+
+主表按文章去重，仅使用窗口内最后一次可观测尝试，不承诺完整历史调用数。成功沿用持久化 Completion `success`，`unusable` 为未取得有效正文；请求数使用实际 `request_count`，不将 retry 算作文章。提供原始及排除明确 Provider 最终错误后的成功率，Timeout 单列。按原始成功率升序，默认 n<10 标记样本不足。Eligible、逐篇耗时、无法还原的历史均为 Unknown；当前 Priority / Name 不冒充历史配置。Runtime 历史执行量与 pipeline 汇总另列，不与最新文章样本混加。正文充分性及 Workflow 语义仍以 [Daily Workflow](06-workflow-spec/daily.md#5-content-completion) 为准。
+
+正文质量补充沿用相同脚本与参数；与首轮对比时使用 `--days=30 --as-of=2026-11-25T12:41:16.569Z`。报告及 CSV 增加历史 UTF-16 长度、可关联的 `content_text` / `full_content_text` 词数与字符数分布、汉字数、200 / 400 Words 排名，以及每来源最多 5 条短正文样本（含 URL 和原存储文本前 500 个 Unicode 字符，仅供内部审阅）。Words 仅计 Latin / 数字词元；Characters 不含空白，汉字单列。正文依靠成功写入元数据与当前长度一致性关联，无历史 Hash，不保证完全 Replay；失败后保留的 RSS 正文不计作 Firecrawl 内容。原 Markdown 缺失时不得由 `raw_length` 推导 Words。分别显示 Unknown 覆盖率、全部尝试的已确认有效率、可判定样本有效率和排除明确 Provider 错误后的结果。长度阈值仅用于分析，不改变生产判断。
+
 ### 5.3 Collection 与 Content Completion
 
 | 变量 | 默认值 | 用于 |
@@ -436,6 +449,7 @@ npm run test:pre-stage1-duplicates
 npm run test:rss-image-enrichment
 npm run test:content-completion-runtime
 npm run test:content-completion-pools
+npm run test:content-completion-reliability
 npm run test:stage1-codex-rollout
 npm run test:stage2-retry
 npm run test:stage3-persistence
