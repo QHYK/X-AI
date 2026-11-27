@@ -45,7 +45,7 @@ Pipeline CLI 在读取环境派生参数或执行处理模块前，统一通过 
 
 反向代理须保留浏览器请求的 Host，并让 Next.js 获得正确的外部请求协议；管理写入请求的 Origin 与该 Host / 协议比较，不使用客户端提供的 `X-Forwarded-Host` 作为白名单。
 
-当前公网 HTTP 部署须设置 `ADMIN_COOKIE_SECURE=false` 才能登录。HTTP 无法保护密码和 Cookie 的传输机密性。启用 HTTPS 后，将外部登录流量转为 HTTPS，并设置 `ADMIN_COOKIE_SECURE=true`；Session Cookie 的 Path 固定为当前 `basePath=/ai`。会话有效期为 12 小时，退出会删除服务端记录。默认会话目录位于系统临时目录，按工作目录区分部署；临时目录被清理后用户需重新登录。生产部署可通过 `ADMIN_SESSION_DIR` 指定仅服务账户可访问的持久目录，该目录不属于 Pipeline `runtime/`。登录端点有每进程每分钟 10 次的基础限流，不依赖可伪造的转发 IP 头；多实例部署需要共享 Session 存储和统一限流后才能作为同一登录域使用。
+在纯 HTTP 部署中须设置 `ADMIN_COOKIE_SECURE=false` 才能登录。HTTP 无法保护密码和 Cookie 的传输机密性。启用 HTTPS 后，将外部登录流量转为 HTTPS，并设置 `ADMIN_COOKIE_SECURE=true`；Session Cookie 的 Path 固定为当前 `basePath=/ai`。会话有效期为 12 小时，退出会删除服务端记录。默认会话目录位于系统临时目录，按工作目录区分部署；临时目录被清理后用户需重新登录。生产部署可通过 `ADMIN_SESSION_DIR` 指定仅服务账户可访问的持久目录，该目录不属于 Pipeline `runtime/`。登录端点有每进程每分钟 10 次的基础限流，不依赖可伪造的转发 IP 头；多实例部署需要共享 Session 存储和统一限流后才能作为同一登录域使用。
 
 ### 2.2 手动构建与部署
 
@@ -169,6 +169,15 @@ Put Back 部署需通过 `npm run db:migrate` 应用 `0020_digest_put_back.sql` 
 ### 2.5 Memory 管理部署
 
 管理入口与行为见 [Technical Spec](04-technical-spec/admin-api.md#75-memory-管理)，字段见 [Data Model](05-data-model/memory.md#memories)。
+
+### Library 接入计划与运行门禁
+
+Library 尚未实施。其唯一目标定义见 [Library Spec](library-spec.md)：配置名/加载顺序/TLS及双库隔离见 §2，Schema见 §3，数据/资源切换原则见 §9，验收见 §10。本节只维护操作入口状态，不能把计划误当成当前可执行能力。
+
+- 当前 `package.json` 只有主库 db:generate/check/migrate；**没有 Library 脚本**。实现阶段应注册独立 `db:library:generate`、`db:library:check`、`db:library:migrate`，均显式绑定 `drizzle.library.config.ts`；注册和核验真实 parsing/implementation 后再在本节补可执行命令。现在不得运行这些计划名，也不得用主库 Migration 代替。
+- 未核对独立 Supabase project/角色、DDL端点/TLS、迁移目标及备份前，不执行 Migration。Library 缺配置不要求 AI-only 环境补连接，不改变既有 Pipeline 启动和部署脚本，不把 Library Migration 自动串进 AI 部署/Worker。
+- 实施后的顺序是测试库验收 → 数据/资源备份与停写窗口审批 → 独立 Schema/资源环境准备 → Xfield 双格式与 DTO 兼容 → Library 读写切换 → 回归/回滚窗口 → 另行批准旧服务退役。该顺序的业务细节只在 Spec 维护；本文没有导入、图片迁移或退役命令。
+- 公共 Markdown renderer 的依赖评估不等于已安装，旧 HTML 未转换；Admin Layout/页面数据入口的鉴权差距以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为准。实现后在既有认证/导航回归之外增加有针对性的 Library/renderer/双库隔离测试，再登记真实命令；不要执行会连接生产 `.env` 的集成诊断来完成文档验收。
 
 ## 3. Production Processing 命令
 

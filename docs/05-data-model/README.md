@@ -10,6 +10,7 @@ PostgreSQL 保存生产内容、审核、评测和 Discovery 状态；Daily 的�
 | [Discovery](discovery.md) | `discovery_runs`、`discovery_trace_spans`、`discovery_candidates`、`in_depth_candidates`、`discovery_fetch_cache` | Run / Lead 关联、候选、审核、正文复用和诊断数据 |
 | [Prompt Registry](prompt-registry.md) | `prompt_registry`、`prompt_versions`，以及业务对象中的版本载体 | 版本身份、Active 指针、Published 保护及精确引用 |
 | [Memory](memory.md) | `memories` | 跨 Daily / Discovery 的共享编辑偏好数据 |
+| [Library（目标规范，未实施）](../library-spec.md#3-完整数据模型) | 独立 Supabase project 的 `contents` | 旧 Library 字段/数字 ID、多值数组、资源路径、首页精选、格式标记与时间戳；完整定义仅在 Library Spec |
 
 ## 关键跨域关联
 
@@ -20,7 +21,8 @@ PostgreSQL 保存生产内容、审核、评测和 Discovery 状态；Daily 的�
 
 ## Source of Truth 与核验边界
 
-- 当前声明的字段、类型和基本约束：[`src/db/schema.ts`](../../src/db/schema.ts)。
+- 当前 AI 数据域已声明的字段、类型和基本约束：[`src/db/schema.ts`](../../src/db/schema.ts)。
+- Library 尚无已实现 Schema/Migration，目标字段与约束仅由 [Library Spec §3](../library-spec.md#3-完整数据模型) 维护；其独立连接/迁移边界见同文 §2，不加入现有 AI Schema 和迁移历史。本文件只导航，不复制完整字段定义。
 - 已提交的建表、变更及 Trigger：[`drizzle/`](../../drizzle/)；Migration Journal 描述仓库迁移顺序，不证明任何远程库已执行成功。
 - 实际部署数据库的对象与迁移状态须只读核验。文档按 Schema 与 Migration 分别记录已发现的差异，不把 ORM 声明、应用校验或计划当作已部署的数据库保证。
 

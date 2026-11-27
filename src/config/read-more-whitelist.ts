@@ -5,6 +5,7 @@ export const READ_MORE_FETCH_SOURCES = [
   { sourceName: 'ScienceDaily: Science', hostname: 'sciencedaily.com' },
   { sourceName: 'Inc.com', hostname: 'inc.com' }, // 每月3-5篇
   { sourceName: 'CNBC: World Top News & Analysis', hostname: 'cnbc.com' }, // 只 pro 收费
+  { sourceName: 'CNBC: Technology', hostname: 'cnbc.com' }, // 只 pro 收费
   { sourceName: 'The Daily Upside', hostname: 'thedailyupside.com' },
   // { sourceName: 'The Associated Press', hostname: 'apnews.com' },
   // BBC|Quanta Magazine|The Conversation

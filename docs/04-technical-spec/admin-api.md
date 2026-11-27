@@ -24,11 +24,29 @@ X-AI-field 同时包含 Internal Dashboard，用于运行观察、Daily Job Repo
 
 ## 3. 鉴权与请求安全
 
-`/dashboard/*`、`/review/*`、`/prompts` 与 `/memories` 是后台页面，保留现有 URL；`/api/admin/*` 是后台 API。二者均要求单管理员 Session。未登录页面跳转 `/login`，未登录 API 返回 JSON 401。`/`、`/api/in-depth`、`/api/brief` 和 `/api/content/read-more` 保持匿名访问。登录与退出端点位于 `/api/auth/*`。
+### 3.1 全 Admin 的统一边界
 
-管理员密码以服务端环境变量中的 scrypt hash 配置。登录后生成随机、不透明的 Session Cookie；服务端文件存储其 hash 对应的会话记录和过期时间，独立于业务数据库及 `runtime/` Pipeline Artifacts。退出删除记录；密码 hash 变化会使旧会话失效。不使用用户表或 RBAC。Proxy 保护页面和管理 API，每个管理 Route Handler 还独立校验 Session；修改数据或触发任务的请求校验同源 Origin。Cookie 的 Secure 属性由部署配置决定。
+所有 Admin 页面必须登录，所有 Admin API 必须执行服务端鉴权；不因是否出现在 Sidebar 而改变。现有 `/dashboard/*`、`/review/*`、`/prompts`、`/memories`、`/newsletter-parser`、`/content-discovery` 保留 URL；Library 目标 `/library/*` 适用相同规则。Route Group、Layout 和菜单不是独立授权系统。未登录页面跳到 `/login`（遵循 basePath），未登录 `/api/admin/*` 返回 JSON 401。
 
-Session 依赖服务端文件目录，不因进程内存清空而消失；多实例若不共享该目录，不能假定 Session 可跨实例读取。Cookie 安全属性和 HTTP 部署风险见 [Operations](../09-operations.md)，本文件不引入用户表、RBAC 或新的认证机制。
+`/`、`/login`、`/api/auth/*` 按既有登录/退出契约工作；已有 `/api/in-depth`、`/api/brief`、`/api/content/read-more` 保持匿名。计划中的 Library Public GET 见 [Library Spec](../library-spec.md#5-public--admin-api)，不能将其与管理接口一并要求 Session。
+
+管理员密码仍为服务端环境变量中的 scrypt hash。登录生成随机、不透明 Session Cookie，服务端文件保存 token hash 对应的会话记录/过期信息，独立于业务数据库及 Pipeline runtime。退出删除记录，密码 hash 变化使旧会话失效。继续复用 `hasAdminSession`、`adminApiError`、`sameOrigin`、现有登录/Session/Cookie；不增加用户表、RBAC/角色/权限表或 Library Supabase Auth。
+
+### 3.2 Proxy、Layout 与数据入口
+
+- Proxy 对受保护页面做初始跳转，并保护 `/api/admin/*`；新增 Library 时 matcher 必须包含应用内 `/library/:path*`，不能加重复 `/ai`，也不能以菜单配置代替 matcher。
+- Admin Layout **补充统一服务端 Session 检查**，通过同一个页面 helper（建议 `requireAdminPageSession()`）验证，失败时服务端 redirect，不让 Client Component 判断是否显示 Sidebar 来承担认证。Layout 保持 Server Component，不访问 Library/AI 数据库，不初始化新会话。
+- 最小 helper 放现有 admin-auth 服务端边界，从 `await cookies()`/`await headers()` 取得当前 Cookie，复用既有 token 提取和 Session 文件检查。可提取私有共用校验，保持 `hasAdminSession(Request)` 的 API 行为不变；不要复制 Cookie 名称/会话算法、通过 HTTP 请求自己的 API、或把验证结果缓存到进程全局。
+- Layout 可能在客户端导航中复用，路由子树也可能并行计算；Layout redirect/隐藏 children 不保证数据入口未运行。因此 **Server Page/管理数据的 HTTP 入口在读取受保护数据前也验证 Session**，流式/RSC 响应不能先发数据后检查。可在同一请求内复用验证，但不能以 Layout 或 Proxy 为唯一边界。[Next.js 官方说明](https://nextjs.org/docs/app/guides/authentication#layouts-and-auth-checks) 明确了 partial rendering 的限制。
+- 每个管理 Route Handler 必须独立先执行 `adminApiError`（可委托共用 handler/helper，但认证必须先于业务），再校验业务输入/访问 DB/写文件/触发任务，不能依赖 Proxy 已跑。未来若增加 Server Action，同样在动作入口验证。底层也供 Worker 使用的通用 AI 查询函数不被迫依赖浏览器 Cookie；保护放在可信的管理页面/HTTP操作入口，不让请求方自报“已认证”。
+
+**实施状态（2026-11-27）**：静态核验23个既有Admin Route文件：一般入口直接调用helper，Prompt版本的GET/POST/PATCH共用已鉴权handler，Newsletter Parser委托serveNewsletterParser先认证再取DB；这不替代运行时回归。既有 Proxy、文件 Session 和 Admin API helper 已实现；当前 Admin Layout 尚未调用 Session helper，Library matcher/页面尚不存在。上述 Layout/页面数据入口补充是待实施设计，不声称本次文档修改已经关闭实现差距。覆盖全 Admin 的登录门禁属于必要安全接入，不伴随重写各页面 UI 或批量替换编辑器。
+
+### 3.3 写请求与部署约束
+
+`adminApiError` 复用 `sameOrigin`：非 GET/HEAD/OPTIONS 请求必须有合法同源 Origin，否则403；未登录先401。Origin与请求外部协议及Host比较，不信任客户端提供的X-Forwarded-Host。写入入口还校验JSON媒体类型、参数及各自业务契约；CORS不是认证替代品，不能把公开API的允许Origin策略复制成管理授权。
+
+Session依赖服务端文件目录，不因进程内存清空而消失；不共享目录的多实例不能假定Session互通。Cookie的Secure、有效期、目录权限/清理、多实例和登录限流的配置仍由 [Operations](../09-operations.md#21-管理员登录配置) 维护。Library不可用不得导致认证访问另一套DB或创建第二套Cookie。
 
 ## 4. 请求校验与异步提交
 
@@ -228,3 +246,8 @@ Administration 下 `/content-discovery`提供独立 D5 表单、运行状态、�
 `POST /api/admin/discovery` 增加 `{mode:"standalone", researchTopic, referenceUrl:null|string, instructions:null|string, requestId, confirmPaid:true}`。主题 1–16000 字符，指令最多 8000 字符，参考 URL 最多 2048 字符且仅 HTTP(S)。提交返回 202；Request ID 输入冲突为 409。旧模式契约保留。
 
 `GET ?id=UUID` 增加 executionState、endReason、candidates、input；`GET ?history=standalone&offset=0` 每页最多 20 条独立记录，按创建时间与 ID 倒序，不依赖业务日期。均为管理端只读查询，无模型调用。
+
+
+## 8. Library 接入（目标设计，尚未实施）
+
+Library 的路由/完整 DTO、全量 PUT、首页精选语义、错误状态、双格式推荐理由和资源 URL 契约仅由 [Library Spec](../library-spec.md#5-public--admin-api) 维护；公共 Markdown/HTML 编辑预览与读者渲染、Header/CSS 见该文 §6–7。不在此复制字段和白名单。Library 当前没有 Discovery 式发布审核状态，不能套用本文针对 AI 内容的 Approved 过滤。认证统一遵循本文 §3，旧审查报告只保留历史证据。
