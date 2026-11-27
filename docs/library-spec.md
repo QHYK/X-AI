@@ -1,6 +1,6 @@
 # Library Spec
 
-状态：**目标设计已确认，分阶段实施中**。Task 04 的全 Admin 鉴权、Task 05 的数据层与初始 Migration、Task 05C 的数据库验收、Task 05D 的历史数据导入及 Task 05E 的代码收尾已完成。Library API、编辑器、管理页面和读者适配尚未实施。更新日期：2026-11-27（Asia/Shanghai）。本文是 Library 业务、模型、API、首轮公共编辑器/渲染和 CSS 的唯一规范；涉及全 Admin 的认证以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为唯一规范。
+状态：**目标设计已确认，分阶段实施中**。Task 05 已完成数据层、初始 Migration、真实数据库与导入验收及代码收尾；Task 06 的 Library Public/Admin API 已实现。编辑器、管理页面、读者适配和图片资源迁移尚未实施。更新日期：2026-11-27（Asia/Shanghai）。本文是 Library 业务、模型、API、首轮公共编辑器/渲染和 CSS 的唯一规范；涉及全 Admin 的认证以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为唯一规范。
 
 ## 1. 范围、职责与证据
 
@@ -108,7 +108,7 @@ Library project 内表名为 `contents`。表/字段约束仅在本文维护；D
 
 保留普通索引 `idx_type`、`idx_platform`、`idx_classic`、`idx_added_at`；增加 featured_order 非NULL唯一索引与正数CHECK。link无UNIQUE，不能虚构重复链接409；没有第三方词典FK、跨项目FK或旧关系表。初版不预建三套GIN/全文搜索索引。
 
-未来获准导入显式历史 ID 后，在同一 Library 目标库核对最大 ID 并执行 `SELECT setval(pg_get_serial_sequence('contents', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM contents;` 对齐 identity sequence；空表保持下一值为1。Task 05C 已在临时表验证显式 ID 和 sequence 对齐，正式导入尚未执行。
+历史导入显式保留 ID，并在同一 Library 目标库执行 `SELECT setval(pg_get_serial_sequence('contents', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM contents;` 对齐 identity sequence；空表保持下一值为1。Task 05 最终只读验收确认54条记录的 ID 为1–54，sequence 下一值55。
 
 时间戳trigger只归属 Library；普通PUT不改created_at，每次成功UPDATE更新updated_at。迁移初始化两个时间戳为实际导入时刻；没有可靠历史时刻不能用added_at凌晨伪造。第一版不用updated_at引入额外CAS/版本系统：PUT为最后成功保存覆盖整份表单，UI必须明确全量保存语义。
 
@@ -204,6 +204,8 @@ featured_order非NULL表示首页精选，正整数唯一，允许空档。初�
 added_at为真实DATE；pg/Drizzle使用字符串模式，API输出有效`YYYY-MM-DD`，不得对date-only执行`new Date(...).toISOString().slice(0,10)`。旧API已确认54条均比数据库早一天，**修复序列化，不给数据库加一天**。迁移从DB原始DATE读取；created_at/updated_at输出UTC ISO时刻，不与added_at互相推断。
 
 ## 5. Public / Admin API
+
+**实施状态（Task 06）**：四个 Route Handler 已实现本节 Public/Admin 读取、写入和鉴权契约；历史54条只读 API 验收与临时表 CRUD/精选顺序测试通过。资源 URL 当前以临时测试 origin 核对拼接，实际 CDN 文件可访问性留待 Task 08。新格式写入代码已落地，生产开放仍须遵守 §5.2 的读者双格式先行门禁。
 
 ### 5.1 路由与执行边界
 

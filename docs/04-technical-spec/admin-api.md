@@ -248,6 +248,8 @@ Administration 下 `/content-discovery`提供独立 D5 表单、运行状态、�
 `GET ?id=UUID` 增加 executionState、endReason、candidates、input；`GET ?history=standalone&offset=0` 每页最多 20 条独立记录，按创建时间与 ID 倒序，不依赖业务日期。均为管理端只读查询，无模型调用。
 
 
-## 8. Library 接入（目标设计，尚未实施）
+## 8. Library 接入（API 已实施）
 
 Library 的路由/完整 DTO、全量 PUT、首页精选语义、错误状态、双格式推荐理由和资源 URL 契约仅由 [Library Spec](../library-spec.md#5-public--admin-api) 维护；公共 Markdown/HTML 编辑预览与读者渲染、Header/CSS 见该文 §6–7。不在此复制字段和白名单。Library 当前没有 Discovery 式发布审核状态，不能套用本文针对 AI 内容的 Approved 过滤。认证统一遵循本文 §3，旧审查报告只保留历史证据。
+
+Task 06 已实现独立 Public/Admin Library Route Handler，管理入口继续使用 `adminApiError` 与写入 Origin 检查；Library 页面和编辑器尚未实施。实际状态与资源上线门禁见 [Library Spec](../library-spec.md#5-public--admin-api)。
