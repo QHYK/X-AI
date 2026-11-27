@@ -13,7 +13,7 @@
 | [04 Daily Brief](04-technical-spec/daily.md) | Daily Processing 技术边界及 Stage 间关系 |
 | [04 Discovery](04-technical-spec/discovery.md) | Discovery Agent、Fetch Cache、Trace、原文复用及并发边界 |
 | [04 Admin & API](04-technical-spec/admin-api.md) | Dashboard、后台 UI、全 Admin 认证、人工操作与公开 API 契约 |
-| [Library Spec](library-spec.md) | Library 目标业务、双库/独立 Migration、完整模型/API、首轮公共 Markdown/HTML 编辑渲染和 CSS；尚未实施 |
+| [Library Spec](library-spec.md) | Library 目标业务、双库/独立 Migration、完整模型/API、首轮公共 Markdown/HTML 编辑渲染和 CSS；分阶段实施中 |
 | [05 Data Model](05-data-model/README.md) | Schema、字段、表关系、索引和数据库约束 |
 | [05 Daily / Review / Evaluation](05-data-model/daily.md) | Daily 内容、来源关联、发布、Review 与评测 |
 | [05 Discovery](05-data-model/discovery.md) | Discovery Run、候选、审核、Trace 与 Fetch Cache 表 |

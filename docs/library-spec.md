@@ -1,6 +1,6 @@
 # Library Spec
 
-状态：**目标设计已确认，尚未实施**。更新日期：2026-11-27（Asia/Shanghai）。本文是 Library 业务、模型、API、首轮公共编辑器/渲染和 CSS 的唯一规范；涉及全 Admin 的认证以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为唯一规范。设计不等于数据库、依赖、路由或前端已上线。
+状态：**目标设计已确认，分阶段实施中**。Task 04 的全 Admin 鉴权、Task 05 的数据层与初始 Migration、Task 05C 的数据库验收、Task 05D 的历史数据导入及 Task 05E 的代码收尾已完成。Library API、编辑器、管理页面和读者适配尚未实施。更新日期：2026-11-27（Asia/Shanghai）。本文是 Library 业务、模型、API、首轮公共编辑器/渲染和 CSS 的唯一规范；涉及全 Admin 的认证以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为唯一规范。
 
 ## 1. 范围、职责与证据
 
@@ -13,18 +13,18 @@
 
 ### 1.2 已核验事实与目标变化
 
-| 已核验事实 | 本次目标 |
+| 已核验事实 | 目标 / 剩余要求 |
 |---|---|
 | [IntroductionEditor](<../src/app/(admin)/review/in-depth/introduction-editor.tsx>) 是受控 textarea；有 draft/save/generate/冲突恢复，无公共工具栏/Markdown 预览 | 从文本输入交互出发新增业务无关的公共 MarkdownEditor，不搬入其生成/审核/CAS 逻辑 |
 | X-AI-field [package](../package.json) 没有 Markdown renderer/editor 依赖；已有 jsdom | UI 无需预先引入新编辑器库；Markdown/HTML 的成熟解析与净化依赖另按 §7.2 评估 |
 | Xfield [SafeMarkdown](../../Xfield/apps/web/components/safe-markdown.tsx) 使用 react-markdown + remark-gfm，skipHtml | 新建 Library 专用渲染 profile，不能直接打开整个站点的 HTML 支持 |
 | 旧 Manage [编辑器:492](../../Xfield/apps/manage/app/components/content-manager.tsx#L492) 以 contentEditable 输出 HTML；summary 是普通 textarea | why_recommend 目标为 Markdown + 受限 HTML；summary 仍纯文本 |
-| [Admin Layout](<../src/app/(admin)/layout.tsx>) 无 Session 检查；[Proxy](../src/proxy.ts) 未覆盖 Library | 补统一服务端页面检查与 Library matcher，但保留独立数据/API 鉴权 |
-| 现有 [DB](../src/db/index.ts)/[Drizzle config](../drizzle.config.ts) 仅对应 AI 项目 | 增加独立 Library lazy pool/schema/config/Migration，原入口保持不变 |
+| [Admin Layout](<../src/app/(admin)/layout.tsx>) 已检查 Session；[Proxy](../src/proxy.ts) 已覆盖 Library | 后续 Library Page/API 仍须在各数据入口独立鉴权 |
+| [DB](../src/db/index.ts) 已有独立 Library lazy pool/schema/config/Migration；原 [AI Drizzle config](../drizzle.config.ts) 未变 | 后续 Library API 按独立连接读取，不串用 AI 数据库 |
 
-历史证据：[Task 02A 审查](library-design-audit.md)、Xfield [架构审查](../../Xfield/docs/architecture-audit.md)、[生产审查](../../Xfield/docs/production-audit.md)。这些报告保持原样，不跟随设计改写，不作为最终规则来源。生产事实是 2026-11-26 采样，本轮没有重新查询生产。
+历史证据：[Task 02A 审查](library-design-audit.md)、Xfield [架构审查](../../Xfield/docs/architecture-audit.md)、[生产审查](../../Xfield/docs/production-audit.md)。这些报告保持原样，不跟随设计改写，不作为最终规则来源。原审查于 2026-11-26 采样；Task 05D 又从旧生产 MySQL 以只读一致性事务核对了四张表，结果见 §10.3 与 [Operations](09-operations.md#library-接入计划与运行门禁)。
 
-本轮补充核验：离线解析两份互补历史 JSON 共54条，why_recommend 未发现 HTML；Task 01 留在本机的 SQL 采样中，54条有1条 HTML（生产 ID53）：blockquote×1、span×4、strong×4，含16px字号、红/黄色文字、引用边框/间距。不是生产全文格式普查，也不是新 renderer 已通过兼容验证；不能拿无 HTML 的历史 JSON 代替该修订。旧字符串的读写/转换必须包含这条验收样例。
+此前离线解析两份互补历史 JSON 共54条，why_recommend 未发现 HTML；Task 01 的 SQL 采样发现生产 ID53 有 HTML（blockquote×1、span×4、strong×4，含16px字号、红/黄色文字、引用边框/间距）。Task 05D 的生产只读快照再次确认 ID53 有 HTML，原始日期为 2026-06-02；不能拿无 HTML 的历史 JSON 代替生产值。这不是新 renderer 已通过兼容验证。旧字符串的读写/转换必须包含这条验收样例。
 
 ### 1.3 本轮已确认决策
 
@@ -68,6 +68,8 @@
 
 禁止将主 config 扩为 `src/db/*.ts`、把 Library SQL 加进原0032、重写旧 AI SQL/journal/snapshot，或在 AI Pipeline 启动中顺便 migrate Library。操作入口的落地状态与执行门禁见 [Operations 的 Library 接入段](09-operations.md#library-接入计划与运行门禁)。
 
+**Task 05C 验收状态**：用户已手动应用独立 `0000` Migration；实际 Library 项目与 AI 数据库端点和服务器不同，已应用 hash 与本地 SQL 一致。真实 PostgreSQL 测试通过数组、日期、identity、sequence、trigger、精选唯一性及 RLS；测试事务回滚后表为0行、正式 sequence 未变化。部署和备份验收见 §10.3。
+
 迁移前核对实际 project 身份/endpoint，不能仅以两个 URL 字符串不同断言数据库不同。runtime/admin 角色与 Supabase Data API 的 anon/authenticated 角色分离：不能让后者绕过本应用公开读写。采用限定暴露 schema 或 RLS/权限拒绝直访，不创建第二套用户认证。
 
 ## 3. 完整数据模型
@@ -106,6 +108,8 @@ Library project 内表名为 `contents`。表/字段约束仅在本文维护；D
 
 保留普通索引 `idx_type`、`idx_platform`、`idx_classic`、`idx_added_at`；增加 featured_order 非NULL唯一索引与正数CHECK。link无UNIQUE，不能虚构重复链接409；没有第三方词典FK、跨项目FK或旧关系表。初版不预建三套GIN/全文搜索索引。
 
+未来获准导入显式历史 ID 后，在同一 Library 目标库核对最大 ID 并执行 `SELECT setval(pg_get_serial_sequence('contents', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM contents;` 对齐 identity sequence；空表保持下一值为1。Task 05C 已在临时表验证显式 ID 和 sequence 对齐，正式导入尚未执行。
+
 时间戳trigger只归属 Library；普通PUT不改created_at，每次成功UPDATE更新updated_at。迁移初始化两个时间戳为实际导入时刻；没有可靠历史时刻不能用added_at凌晨伪造。第一版不用updated_at引入额外CAS/版本系统：PUT为最后成功保存覆盖整份表单，UI必须明确全量保存语义。
 
 ### 3.2 数组约束与目标比较规则
@@ -116,7 +120,7 @@ Library project 内表名为 `contents`。表/字段约束仅在本文维护；D
 
 这明确不同于旧 `utf8mb4_unicode_ci` 的大小写/重音/尾空格比较；该差异已获确认。不引入ICU自定义collation、unaccent、全文规范化服务或完整MySQL比较仿真。长度按数据库char_length，不按JavaScript UTF-16码元数截断，超长返回校验错误。
 
-独立Migration中使用一个不可变SQL校验函数和三列CHECK，等价逻辑如下（这是设计定义，尚未执行SQL）：
+独立Migration中使用一个不可变SQL校验函数和三列CHECK，等价逻辑如下（已由 Task 05C 在实际 Library PostgreSQL 验证）：
 
 ```sql
 CREATE FUNCTION library_array_is_valid(input_values text[], max_chars integer)
@@ -482,13 +486,13 @@ Library接入必须同时具备：Proxy matcher覆盖`/library/:path*`、Admin L
 
 统一页面helper的最小实现建议、partial rendering限制与全Admin验收范围以全局规范为准。Library连接失败不妨碍登录或其他Admin/AI页面；Session不依赖Library数据库。
 
-**Task 04 实施状态**：全 Admin 的共用页面鉴权、Layout 检查和 Proxy 的 Library matcher 已实现，详见 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全)。Library 页面、API 与数据库接入仍未实施，后续新增的各入口须按本节完成独立鉴权。
+**Task 04 实施状态**：全 Admin 的共用页面鉴权、Layout 检查和 Proxy 的 Library matcher 已实现，详见 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全)。Library 页面和 API 仍未实施，后续新增的各入口须按本节完成独立鉴权。
 
 ## 9. 数据、资源与上线顺序
 
-本节是迁移原则，不是本轮可执行脚本或授权。先备份并确认恢复能力，再设停写/切换窗口，禁止无期限双写。
+本节是迁移原则；实际命令与运行门禁见 [Operations](09-operations.md#library-接入计划与运行门禁)。正式导入仍需经批准的 dry-run 与源数据 hash 核对。原始数据、DDL、恢复 SQL、SHA-256、report 和 plan 必须保留；旧 MySQL 只读且 Library 目标为空库时，完整备份恢复演练可延至旧 MySQL 退役前。后续切换仍需停写/回滚窗口，禁止无期限双写。
 
-1. 从核准MySQL原始字段、DATE与三关系读取，保留ID/NULL/空串/评分/标签；三关系按§3.2验证后构成数组。不执行历史导入工具，不拿API的偏移日期当迁移源。
+1. 从核准MySQL原始字段、DATE与三关系读取，保留ID/NULL/空串/评分/标签；三关系按§3.2验证后构成数组。正式导入须经 dry-run 确认，不拿API的偏移日期当迁移源。
 2. 所有导入why_recommend保留原始字符串，format显式legacy_html；不批量HTML→Markdown、不重新生成摘要/推荐理由。分配首页精选顺序与created/updated初始化必须记录来源/真实导入时间。
 3. 用生产ID关联核准的cover/icon清单；文件名中的旧编号不是DB ID。先迁当前51个展示版本、所需作品Icon及默认装饰图修正；其他原图/编码保留备份/状态，不凭后缀删除。图片版权/来源与资源哈希保留。
 4. 实际验证独立Supabase、Schema/Migration、角色权限及CDN DNS/HTTPS/读取权限/缓存/回滚路径；生产报告中的未配置/风险项不视为已解决。
@@ -514,13 +518,13 @@ Library接入必须同时具备：Proxy matcher覆盖`/library/:path*`、Admin L
 | CSS/UI | 六个Review Header视觉不变；375px与760/800px临界/桌面；色板/长链接/代码/表格不使整页横向滚动；失败保留草稿 |
 | 资源/切换 | CDN HTTPS/哈希/Content-Type、Icon覆盖→类型默认、封面空值/默认图、旧数字URL、15/3/2顺序、无精选兜底、无/ai/ai或本机浏览器URL |
 
-实现后按修改边界运行typecheck/lint/build与focused tests；数据库约束测试仅用独立测试库，不能让加载.env的诊断脚本写生产。测试命令/上线操作的正式入口仍由 [Operations](09-operations.md) 维护。
+实现后按修改边界运行typecheck/lint/build与focused tests；数据库约束测试原则上仅用独立测试库，不能让加载.env的诊断脚本随意写生产。Task 05C 经用户明确指定，在尚为空表的未来正式 Library 项目中执行了事务回滚测试并核对最终空表和 sequence。测试命令/上线操作的正式入口仍由 [Operations](09-operations.md) 维护。
 
 ### 10.3 尚需实际验证的事项
 
-- 独立Supabase项目/版本/额度、TLS证书与Migration端点/权限、Data API/RLS、备份恢复；本轮没有连接或验证。
-- 渲染解析依赖的具体版本/Node与Next客户端兼容、严格CSS/URL净化及跨仓fixture一致性、textarea编辑浏览器行为；本轮没有安装或build。
+- 用户已在独立 Library Supabase Project 手动应用 Migration 并导入54条历史记录。Task 05C 已核验实际连接、迁移 hash 和真实约束。Task 05D 的旧 MySQL 只读快照含三表121/83/135条关系，dry-run 无数据/约束冲突；导入提交报告记录54行、ID 1–54、identity sequence 下一值55，源 hash 与原 plan 一致。原值、日期、精选顺序、51个封面和23个显式Icon的逐字段验收见迁移运行报告；项目配额、备份在隔离 MySQL 的恢复实测及后续 CDN 权限仍待验收。恢复演练须在旧 MySQL 退役前完成。
+- 渲染解析依赖的具体版本/Node与Next客户端兼容、严格CSS/URL净化及跨仓fixture一致性、textarea编辑浏览器行为；尚未安装渲染依赖或验证该功能。
 - converter对ID53及其他保留格式的浏览器保真；无法保真不能切格式，不是允许丢失内容。
-- CDN证书/目录、三条未匹配封面与“冰冻地球/冰冻星球”归属、作品Icon核准与素材权利、旧服务停写/回滚/退役窗口。
+- CDN证书/目录、作品Icon与素材权利、旧服务停写/回滚/退役窗口。Task 05D 已确认 ID 1/10/23 缺失封面和 ID 23 不确定 Icon 保留 NULL；不再以这四个空值阻塞导入。
 
 数组比较和format字段已确认，不再列为未决。其他新发现若影响旧数据语义，先报告并留在实施门禁，不顺手改历史值。

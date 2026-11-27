@@ -172,12 +172,17 @@ Put Back 部署需通过 `npm run db:migrate` 应用 `0020_digest_put_back.sql` 
 
 ### Library 接入计划与运行门禁
 
-Library 尚未实施。其唯一目标定义见 [Library Spec](library-spec.md)：配置名/加载顺序/TLS及双库隔离见 §2，Schema见 §3，数据/资源切换原则见 §9，验收见 §10。本节只维护操作入口状态，不能把计划误当成当前可执行能力。
+Library 数据层、独立初始 Migration 和54条历史记录已落地；API/UI/资源切换尚未实施。其唯一目标定义见 [Library Spec](library-spec.md)：连接与 Schema 见 §2–3，迁移原则见 §9，验收见 §10。本节维护操作入口与执行门禁。
 
-- 当前 `package.json` 只有主库 db:generate/check/migrate；**没有 Library 脚本**。实现阶段应注册独立 `db:library:generate`、`db:library:check`、`db:library:migrate`，均显式绑定 `drizzle.library.config.ts`；注册和核验真实 parsing/implementation 后再在本节补可执行命令。现在不得运行这些计划名，也不得用主库 Migration 代替。
-- 未核对独立 Supabase project/角色、DDL端点/TLS、迁移目标及备份前，不执行 Migration。Library 缺配置不要求 AI-only 环境补连接，不改变既有 Pipeline 启动和部署脚本，不把 Library Migration 自动串进 AI 部署/Worker。
-- 实施后的顺序是测试库验收 → 数据/资源备份与停写窗口审批 → 独立 Schema/资源环境准备 → Xfield 双格式与 DTO 兼容 → Library 读写切换 → 回归/回滚窗口 → 另行批准旧服务退役。该顺序的业务细节只在 Spec 维护；本文没有导入、图片迁移或退役命令。
-- 公共 Markdown renderer 的依赖评估不等于已安装，旧 HTML 未转换；Admin Layout/页面数据入口的鉴权差距以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为准。实现后在既有认证/导航回归之外增加有针对性的 Library/renderer/双库隔离测试，再登记真实命令；不要执行会连接生产 `.env` 的集成诊断来完成文档验收。
+- 独立入口：`npm run db:library:generate`、`npm run db:library:check`、`npm run db:library:migrate`，均绑定 `drizzle.library.config.ts` 和 `drizzle-library/`；`npm run test:library-data-layer` 为不连接数据库的连接/Schema/Migration 静态回归。新 config 按 Shell > `.env.local` > `.env` 读取 Library 变量；旧 AI config 不变。运行配置和目标定义见 Library Spec §2。
+- `npm run test:library-postgres` 会连接 Library 和 AI 项目，只读核对端点、迁移 hash、正式表 Schema/RLS；约束、trigger 和 identity 的写入测试只在事务中的临时表执行并回滚，不要求正式表为空，也不调用正式 sequence。Library 缺配置不要求 AI-only 环境补连接，不把 Library Migration 自动串进 AI 部署/Worker；不重复运行已应用的初始 Migration。
+- `npm run library:migration:dry-run` 从相邻 Xfield 的 `apps/api/.env` 读取旧 MySQL 配置，只使用一致性只读事务；可用 `-- --mysql-env=/absolute/path` 指定配置。它在被忽略的 `runtime/library-migration/<timestamp>/` 以 0600 权限保存四表原始行与 DDL 备份、SHA-256、可在**新建空 MySQL 库**恢复的 `source-restore.sql`、逐条转换报告和待批准 plan；只读检查 Library 目标空表与 Migration，不写目标。用户已确认：旧库保持只读、目标为空时，本次导入不以完整恢复演练为阻塞条件；旧 MySQL 退役前必须完成该演练。
+- 旧库迁移如需重新核查，可用本地隧道：`ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13306:127.0.0.1:3306 ubuntu@43.167.243.241`。临时私有配置按需置于被 Git 忽略的 `runtime/library-migration/mysql-tunnel.env`，权限 0600；`MYSQL_HOST=127.0.0.1`、`MYSQL_PORT=13306`、`MYSQL_DATABASE=xfield`、`MYSQL_SSL=0`，另填旧库只读凭证。先验证 MySQL 握手和 `SELECT DATABASE()`，仅端口监听不代表隧道可用。Task 05E 已清除本地临时隧道配置；保留备份与运行报告。
+- 历史正式模式为 `npm run library:migration:execute -- --plan=/absolute/path/to/plan.json --mysql-env=/absolute/path/to/mysql-tunnel.env`。脚本重新只读读取旧库，核对源 hash、映射、目标空表和迁移历史；单事务插入、逐字段回读比较后对齐 identity sequence。当前目标已有54条记录，脚本会拒绝再次导入；该命令保留用于追溯与 Task 10 前的恢复审查，不作为日常同步命令。远程非 TLS 连接仍被正式模式拒绝。
+- 正式事务提交前失败自动回滚。提交后若需撤销，应先核对目标未发生后续写入和本次逐字段报告，再由负责人使用已验证的 Supabase 备份恢复；不得盲删 ID 或重跑初始 Migration。
+- 历史验收命令 `npm run library:migration:verify -- --plan=/absolute/path/to/approved/plan.json` 只读逐条核对54行的21个导入字段、另外2个时间戳、23列、ID、日期、HTML、数组、评分、精选顺序、资源路径及 identity sequence；它是一次性数据验收，不属于常规回归。迁移与验收工具留至 Task 10 旧 MySQL 正式退役时再删除。
+- 后续切换仍需资源环境准备、Xfield 双格式与 DTO 兼容、Library 读写切换和回归/回滚窗口；旧服务退役须另行批准。该顺序的业务细节只在 Spec 维护；本文没有图片迁移或退役命令。
+- 公共 Markdown renderer 尚未安装，旧 HTML 未转换。Task 05C 的事务测试已经验证实际约束、trigger 与 RLS；配额、备份恢复演练和 CDN 仍需人工验收。
 
 ## 3. Production Processing 命令
 
@@ -550,9 +555,23 @@ npm run test:prompt-management
 npm run test:fragment-key-references
 ```
 
+### Library 数据层
+
+离线验证连接配置、Pool 隔离、Schema 与独立 Migration 产物，不连接数据库：
+
+```bash
+npm run test:library-data-layer
+```
+
+手动真实 PostgreSQL 回归见上文运行门禁；它会连接两库，在事务中的临时表测试约束，不要求正式表为空，也不写业务表：
+
+```bash
+npm run test:library-postgres
+```
+
 ## 7. Reusable Diagnostics and Smoke Tests
 
-以下为人工数据库集成验证与诊断，不是安全 Mock 集合。数据库测试仅可使用独立测试库，执行前核对脚本实际加载的连接配置，不能只假定 Shell 指向测试环境。
+以下为人工数据库集成验证与诊断，不是安全 Mock 集合。除上文经用户明确指定、要求空表且事务回滚的 Library 验收外，数据库测试仅可使用独立测试库；执行前核对脚本实际加载的连接配置，不能只假定 Shell 指向测试环境。
 
 这些命令可能调用真实外部服务、读取真实数据库或写入本地 `runtime/`；不要把它们当作无副作用 regression tests。
 
