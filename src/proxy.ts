@@ -26,6 +26,7 @@ export const config = {
     '/memories/:path*',
     '/newsletter-parser/:path*',
     '/content-discovery/:path*',
+    '/library/:path*',
     '/api/admin/:path*',
   ],
 };

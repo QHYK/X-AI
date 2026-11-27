@@ -1,7 +1,7 @@
 import { dashboardMetricDefinitions } from '@/lib/dashboard-metric-definitions.js';
 import styles from '../dashboard.module.css';
 
-export const dynamic = 'force-static';
+export const dynamic = 'force-dynamic';
 
 export default function DashboardMetricsPage() {
   return (

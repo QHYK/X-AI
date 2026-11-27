@@ -40,7 +40,7 @@ X-AI-field 同时包含 Internal Dashboard，用于运行观察、Daily Job Repo
 - Layout 可能在客户端导航中复用，路由子树也可能并行计算；Layout redirect/隐藏 children 不保证数据入口未运行。因此 **Server Page/管理数据的 HTTP 入口在读取受保护数据前也验证 Session**，流式/RSC 响应不能先发数据后检查。可在同一请求内复用验证，但不能以 Layout 或 Proxy 为唯一边界。[Next.js 官方说明](https://nextjs.org/docs/app/guides/authentication#layouts-and-auth-checks) 明确了 partial rendering 的限制。
 - 每个管理 Route Handler 必须独立先执行 `adminApiError`（可委托共用 handler/helper，但认证必须先于业务），再校验业务输入/访问 DB/写文件/触发任务，不能依赖 Proxy 已跑。未来若增加 Server Action，同样在动作入口验证。底层也供 Worker 使用的通用 AI 查询函数不被迫依赖浏览器 Cookie；保护放在可信的管理页面/HTTP操作入口，不让请求方自报“已认证”。
 
-**实施状态（2026-11-27）**：静态核验23个既有Admin Route文件：一般入口直接调用helper，Prompt版本的GET/POST/PATCH共用已鉴权handler，Newsletter Parser委托serveNewsletterParser先认证再取DB；这不替代运行时回归。既有 Proxy、文件 Session 和 Admin API helper 已实现；当前 Admin Layout 尚未调用 Session helper，Library matcher/页面尚不存在。上述 Layout/页面数据入口补充是待实施设计，不声称本次文档修改已经关闭实现差距。覆盖全 Admin 的登录门禁属于必要安全接入，不伴随重写各页面 UI 或批量替换编辑器。
+**实施状态（2026-11-27，Task 04）**：既有密码、文件 Session、Cookie、`adminApiError` 与 `sameOrigin` 继续复用。Admin Layout 已调用公共页面 Session helper；七个读取管理数据的 Server Page 在读取前独立调用该 helper，原先强制静态化的指标页改为动态渲染。Proxy matcher 已覆盖目标 `/library/:path*`，但 Library 页面/API 尚未实施。静态核验既有 Admin Route：一般入口直接鉴权，Prompt 版本共用已鉴权 handler，Newsletter Parser 先认证再取 DB。针对性回归与本机 HTTP 验证覆盖匿名页面/RSC 跳转、API 401、非法 Origin 写入 403、登录/退出及已登录页面/RSC；未连接生产数据库，也未进行带业务数据的浏览器端到端验收。
 
 ### 3.3 写请求与部署约束
 

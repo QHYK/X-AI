@@ -1,5 +1,6 @@
 /** Event Ranking Review 页面：展示最新 Stage 3 Top 50 snapshot 并支持批量人工排序。 */
 import { getDatabasePool } from '@/db/index.js';
+import { requireAdminPageSession } from '@/lib/admin-page-auth.js';
 import { parseBriefDate } from '@/lib/brief-date.js';
 import { resolveDailyScope } from '@/lib/daily-scope.js';
 import { getEventReviewData } from '@/lib/review.js';
@@ -13,6 +14,7 @@ export const dynamic = 'force-dynamic';
 export default async function EventReviewPage(props: {
   searchParams: Promise<{ date?: string | string[] }>;
 }) {
+  await requireAdminPageSession();
   const params = await props.searchParams;
   const rawDate = Array.isArray(params.date) ? params.date[0] : params.date;
   const dailyDate = parseBriefDate(rawDate ?? '')?.date ?? resolveDailyScope(undefined).dailyDate;

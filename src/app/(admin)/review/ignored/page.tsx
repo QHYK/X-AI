@@ -1,4 +1,5 @@
 import { getDatabasePool } from '@/db/index.js';
+import { requireAdminPageSession } from '@/lib/admin-page-auth.js';
 import { parseBriefDate } from '@/lib/brief-date.js';
 import { resolveDailyScope, isDailyScopeCompleted } from '@/lib/daily-scope.js';
 import { loadAiIgnoredArticles } from '@/lib/dashboard-analytics.js';
@@ -12,6 +13,7 @@ export const dynamic = 'force-dynamic';
 export default async function IgnoredArticlesPage(props: {
   searchParams: Promise<{ date?: string | string[] }>;
 }) {
+  await requireAdminPageSession();
   const params = await props.searchParams;
   const rawDate = Array.isArray(params.date) ? params.date[0] : params.date;
   const date = parseBriefDate(rawDate ?? '')?.date ?? resolveDailyScope(undefined).dailyDate;

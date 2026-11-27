@@ -262,11 +262,11 @@ ScoreKey全集由§3.4定义。Public不返回path、created_at/updated_at、内
 
 条件AND组合；homepage=true用§4.2排序，否则`added_at DESC,id DESC`。q不做全文/拼音/重音折叠。初版小列表可沿用JavaScript精确筛选与toLowerCase/includes，避免引入依赖目标DBlocale的复杂搜索仿真。未知参数或重复标量参数400，缺省/空白q不筛选；空白可空字段不因查询政策而被改写。
 
-Admin GET集合仅支持q，搜索旧Manage的title/author/platform/summary，最多200条、按added_at DESC,id DESC；响应`{items,total}`，total为本次实际返回数，不虚称全库数。达到上限应提示，不误称完整迁移导出。Admin详情`{item}`。两种搜索范围不同是兼容事实，不静默统一。
+Admin GET 的查询契约见 §5.4；其搜索范围与 Public 不同，不静默统一。
 
-### 5.4 Admin写入契约
+### 5.4 Admin查询与写入契约
 
-Admin集合GET仅提供可选q，按旧Manage的title/author/platform/summary搜索；采用字面、不区分大小写子串，不将SQL通配符作为界面能力。返回`{items,total}`，默认`added_at DESC,id DESC`，无分页/隐式200条截断；Admin详情GET返回`{item}`。这是新API明确的查询契约，不能拿Public的q列集直接覆盖管理搜索。
+Admin集合GET仅提供可选q，按旧Manage的title/author/platform/summary搜索；采用字面、不区分大小写子串，不将SQL通配符作为界面能力。返回`{items,total}`，total为本次筛选后的全部items数量；默认`added_at DESC,id DESC`，初版全量返回、无分页或200条数量限制。Admin详情GET返回`{item}`。不能拿Public的q列集直接覆盖管理搜索。
 
 Admin item为所有§3.1字段再加计算后的cover/icon。POST/PUT写入字段完整清单为：
 
@@ -481,6 +481,8 @@ ID53样例需保留加粗、16px、红/黄文字、引用3px solid #d7d4c8、mar
 Library接入必须同时具备：Proxy matcher覆盖`/library/:path*`、Admin Layout补统一服务端Session检查、Library Server Page/管理数据读取入口在DB前检查，以及每个Admin Route Handler独立adminApiError。写入沿用sameOrigin；公开GET不需要管理员。Layout检查是补充，不能因为它redirect就假设children没有并行读取或RSC payload不会泄露。
 
 统一页面helper的最小实现建议、partial rendering限制与全Admin验收范围以全局规范为准。Library连接失败不妨碍登录或其他Admin/AI页面；Session不依赖Library数据库。
+
+**Task 04 实施状态**：全 Admin 的共用页面鉴权、Layout 检查和 Proxy 的 Library matcher 已实现，详见 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全)。Library 页面、API 与数据库接入仍未实施，后续新增的各入口须按本节完成独立鉴权。
 
 ## 9. 数据、资源与上线顺序
 

@@ -1,4 +1,5 @@
 import { getDatabasePool } from '@/db/index.js';
+import { requireAdminPageSession } from '@/lib/admin-page-auth.js';
 import { resolveDailyScope } from '@/lib/daily-scope.js';
 import { InDepthReviewStatusSchema, getInDepthReviewPage } from '@/lib/in-depth-reads.js';
 import { InDepthReviewClient } from './review-client.js';
@@ -11,6 +12,7 @@ export const dynamic = 'force-dynamic';
 export default async function InDepthReviewPage(props: {
   searchParams: Promise<{ status?: string | string[] }>;
 }) {
+  await requireAdminPageSession();
   const params = await props.searchParams;
   const rawStatus = Array.isArray(params.status) ? params.status[0] : params.status;
   const parsed = InDepthReviewStatusSchema.safeParse(rawStatus ?? 'pending');

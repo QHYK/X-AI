@@ -1,4 +1,5 @@
 import { getDatabasePool } from '@/db/index.js';
+import { requireAdminPageSession } from '@/lib/admin-page-auth.js';
 import { parseBriefDate } from '@/lib/brief-date.js';
 import { resolveDailyScope } from '@/lib/daily-scope.js';
 import {
@@ -16,6 +17,7 @@ export const dynamic = 'force-dynamic';
 export default async function EventConsolidationPage(props: {
   searchParams: Promise<{ date?: string | string[] }>;
 }) {
+  await requireAdminPageSession();
   const params = await props.searchParams;
   const rawDate = Array.isArray(params.date) ? params.date[0] : params.date;
   let dailyDate = parseBriefDate(rawDate ?? null)?.date ?? resolveDailyScope(undefined).dailyDate;

@@ -69,6 +69,8 @@ try {
   const cookie = setCookie.split(';')[0]!;
   const authorized = new Request(`${origin}/ai/api/admin/evaluation`, { headers: { cookie } });
   assert.equal(await auth.hasAdminSession(authorized), true);
+  assert.equal(await auth.hasAdminSessionCookie(cookie), true);
+  assert.equal(await auth.hasAdminSessionCookie(''), false);
   assert.equal(await auth.adminApiError(authorized), null);
   assert.equal(
     (
@@ -102,6 +104,11 @@ try {
     '/review/in-depth',
     '/review/ignored',
     '/review/models',
+    '/review/event_consolidation',
+    '/newsletter-parser',
+    '/content-discovery',
+    '/library',
+    '/library/contents',
   ]) {
     const request = new NextRequest(`${origin}/ai${page}`, { nextConfig: { basePath: '/ai' } });
     assert.equal((await proxy(request)).headers.get('location'), `${origin}/ai/login`, page);
@@ -132,6 +139,7 @@ try {
     ['dashboard/runtime-files', ['GET']],
     ['discovery', ['GET', 'POST']],
     ['review/events', ['GET']],
+    ['review/event_consolidation', ['GET']],
     ['review/events/ranking', ['PATCH']],
     ['review/long-form', ['GET']],
     ['review/long-form/ranking', ['PATCH']],
@@ -144,6 +152,7 @@ try {
     ['evaluation', ['GET']],
     ['evaluation/run', ['POST']],
     ['evaluation/cancel', ['POST']],
+    ['newsletter-parser', ['GET']],
   ];
   for (const [route, methods] of routes) {
     assert.equal(
@@ -236,6 +245,7 @@ try {
     403,
   );
   assert.equal(config.matcher.includes('/api/admin/:path*'), true);
+  assert.equal(config.matcher.includes('/library/:path*'), true);
   assert.equal(config.matcher.includes('/api/brief/:path*'), false);
   for (const publicPath of [
     'src/app/page.tsx',
@@ -280,6 +290,7 @@ try {
   );
   assert.equal(signedOut.status, 200);
   assert.equal(await auth.hasAdminSession(authorized), false);
+  assert.equal(await auth.hasAdminSessionCookie(cookie), false);
   process.env.ADMIN_COOKIE_SECURE = 'true';
   assert.match(auth.sessionCookie('example'), /; Secure$/);
   const limitWindow = Date.now() + 60 * 60 * 1000;

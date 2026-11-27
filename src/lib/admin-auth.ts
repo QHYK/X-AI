@@ -56,8 +56,7 @@ export function allowLoginAttempt(now = Date.now()): boolean {
   return true;
 }
 
-function tokenFromRequest(request: Request): string | null {
-  const cookie = request.headers.get('cookie') ?? '';
+function tokenFromCookie(cookie: string): string | null {
   const entry = cookie
     .split(';')
     .map((part) => part.trim())
@@ -72,9 +71,13 @@ function sessionPath(token: string): string {
 }
 
 export async function hasAdminSession(request: Request, now = Date.now()): Promise<boolean> {
+  return hasAdminSessionCookie(request.headers.get('cookie') ?? '', now);
+}
+
+export async function hasAdminSessionCookie(cookie: string, now = Date.now()): Promise<boolean> {
   const config = passwordConfig();
   if (!config || !authConfigured()) return false;
-  const token = tokenFromRequest(request);
+  const token = tokenFromCookie(cookie);
   if (!token) return false;
   try {
     const record: unknown = JSON.parse(await readFile(sessionPath(token), 'utf8'));
@@ -109,7 +112,7 @@ export async function createAdminSession(now = Date.now()): Promise<string> {
 }
 
 export async function revokeAdminSession(request: Request): Promise<void> {
-  const token = tokenFromRequest(request);
+  const token = tokenFromCookie(request.headers.get('cookie') ?? '');
   if (!token) return;
   try {
     await unlink(sessionPath(token));

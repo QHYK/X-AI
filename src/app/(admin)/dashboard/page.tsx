@@ -4,6 +4,7 @@
  * 作为 Server Component 加载数据库业务统计，以及 DB-first 的 Stage execution summary；日期详情不会改变顶部最近七期数据。
  */
 import { getDatabasePool } from '@/db/index.js';
+import { requireAdminPageSession } from '@/lib/admin-page-auth.js';
 import { getDiscoveryRunForDate, type DiscoveryDashboard } from '@/lib/discovery-dashboard.js';
 import {
   discoveryRunCacheMetrics,
@@ -43,6 +44,7 @@ type DashboardPageProps = {
 
 /** 根据 query parameter 选择详情日期，并在服务端组装 Dashboard 数据。 */
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
+  await requireAdminPageSession();
   const { date } = await searchParams;
   const detailDate = Array.isArray(date) ? date[0] : date;
   const pool = getDatabasePool();
