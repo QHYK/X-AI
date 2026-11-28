@@ -106,11 +106,11 @@ export function selectLibraryRows<T extends LibraryPublicRow>(
     });
 }
 
-export function toAdminLibraryItem(row: LibraryRow, base = libraryAssetBaseUrl()) {
+export function toAdminLibraryItem(row: LibraryRow, base: string | null = libraryAssetBaseUrl()) {
   return {
     ...row,
-    cover: row.cover_path === null ? null : libraryAssetUrl(base, row.cover_path),
-    icon: libraryAssetUrl(base, libraryIconPath(row.type, row.icon_path)),
+    cover: base && row.cover_path !== null ? libraryAssetUrl(base, row.cover_path) : null,
+    icon: base ? libraryAssetUrl(base, libraryIconPath(row.type, row.icon_path)) : '',
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };

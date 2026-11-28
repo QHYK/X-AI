@@ -1,0 +1,70 @@
+.converter {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-card);
+  background: var(--admin-bg-surface);
+}
+
+.converter button {
+  justify-self: start;
+  padding: 8px 12px;
+  border: 1px solid var(--admin-border-control);
+  border-radius: var(--admin-radius-control);
+  background: var(--admin-bg-surface);
+  color: var(--admin-text-control);
+  cursor: pointer;
+}
+
+.converter button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.converter h3 {
+  max-width: none;
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+}
+
+.converter p {
+  max-width: none;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.previews > div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--admin-border-subtle);
+  border-radius: var(--admin-radius-control);
+}
+
+.issues {
+  margin: 0;
+  color: var(--admin-danger);
+}
+
+.notice {
+  color: var(--admin-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .previews {
+    grid-template-columns: 1fr;
+  }
+}

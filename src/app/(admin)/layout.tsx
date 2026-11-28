@@ -2,12 +2,16 @@
 import type { ReactNode } from 'react';
 import { requireAdminPageSession } from '@/lib/admin-page-auth.js';
 import { AdminSidebar } from './admin-sidebar.js';
+import './admin-tokens.css';
 import styles from './admin-layout.module.css';
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   await requireAdminPageSession();
   return (
-    <div className={styles.layout}>
+    <div
+      className={styles.layout}
+      data-admin
+    >
       <AdminSidebar />
       <div
         className={styles.content}

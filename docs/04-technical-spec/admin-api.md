@@ -40,7 +40,7 @@ X-AI-field 同时包含 Internal Dashboard，用于运行观察、Daily Job Repo
 - Layout 可能在客户端导航中复用，路由子树也可能并行计算；Layout redirect/隐藏 children 不保证数据入口未运行。因此 **Server Page/管理数据的 HTTP 入口在读取受保护数据前也验证 Session**，流式/RSC 响应不能先发数据后检查。可在同一请求内复用验证，但不能以 Layout 或 Proxy 为唯一边界。[Next.js 官方说明](https://nextjs.org/docs/app/guides/authentication#layouts-and-auth-checks) 明确了 partial rendering 的限制。
 - 每个管理 Route Handler 必须独立先执行 `adminApiError`（可委托共用 handler/helper，但认证必须先于业务），再校验业务输入/访问 DB/写文件/触发任务，不能依赖 Proxy 已跑。未来若增加 Server Action，同样在动作入口验证。底层也供 Worker 使用的通用 AI 查询函数不被迫依赖浏览器 Cookie；保护放在可信的管理页面/HTTP操作入口，不让请求方自报“已认证”。
 
-**实施状态（2026-11-27，Task 04）**：既有密码、文件 Session、Cookie、`adminApiError` 与 `sameOrigin` 继续复用。Admin Layout 已调用公共页面 Session helper；七个读取管理数据的 Server Page 在读取前独立调用该 helper，原先强制静态化的指标页改为动态渲染。Proxy matcher 已覆盖目标 `/library/:path*`，但 Library 页面/API 尚未实施。静态核验既有 Admin Route：一般入口直接鉴权，Prompt 版本共用已鉴权 handler，Newsletter Parser 先认证再取 DB。针对性回归与本机 HTTP 验证覆盖匿名页面/RSC 跳转、API 401、非法 Origin 写入 403、登录/退出及已登录页面/RSC；未连接生产数据库，也未进行带业务数据的浏览器端到端验收。
+**实施状态（2026-11-28）**：既有密码、文件 Session、Cookie、`adminApiError` 与 `sameOrigin` 继续复用。Admin Layout 和各管理数据入口独立检查 Session，Proxy matcher 覆盖 `/library/:path*`。Library 内容 API、页面和图片 API 均已接入；图片 GET/POST 在读取或写入文件前独立鉴权，POST 还校验 Origin。Task 04 的匿名页面/RSC、API 401、非法 Origin 403、登录/退出回归已通过；Library 图片 API 的同类测试使用临时资源目录，登录后完整浏览器验收仍待用户完成。
 
 ### 3.3 写请求与部署约束
 
@@ -252,4 +252,4 @@ Administration 下 `/content-discovery`提供独立 D5 表单、运行状态、�
 
 Library 的路由/完整 DTO、全量 PUT、首页精选语义、错误状态、双格式推荐理由和资源 URL 契约仅由 [Library Spec](../library-spec.md#5-public--admin-api) 维护；公共 Markdown/HTML 编辑预览与读者渲染、Header/CSS 见该文 §6–7。不在此复制字段和白名单。Library 当前没有 Discovery 式发布审核状态，不能套用本文针对 AI 内容的 Approved 过滤。认证统一遵循本文 §3，旧审查报告只保留历史证据。
 
-Task 06 已实现独立 Public/Admin Library Route Handler，管理入口继续使用 `adminApiError` 与写入 Origin 检查；Library 页面和编辑器尚未实施。实际状态与资源上线门禁见 [Library Spec](../library-spec.md#5-public--admin-api)。
+Library Public/Admin 内容接口、管理页面、公共编辑器及 Admin 图片接口已实现，管理入口继续使用 `adminApiError` 与写入 Origin 检查。具体契约与资源上线门禁见 [Library Spec](../library-spec.md#5-public--admin-api)。

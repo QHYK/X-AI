@@ -1,0 +1,76 @@
+.content {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--admin-text-body, #34443c);
+  font: inherit;
+  line-height: var(--admin-leading-body, 1.65);
+  overflow-wrap: anywhere;
+}
+
+.content p,
+.content blockquote,
+.content ul,
+.content ol,
+.content pre,
+.content table {
+  margin: 0 0 1em;
+}
+
+.content h2,
+.content h3,
+.content h4,
+.content h5,
+.content h6 {
+  max-width: none;
+  margin: 1.2em 0 0.5em;
+  font-size: 1.15em;
+  line-height: 1.35;
+}
+
+.content ul,
+.content ol {
+  padding-left: 1.5em;
+}
+
+.content blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--admin-border, #dce2df);
+}
+
+.content a {
+  color: var(--admin-accent, #315a45);
+  overflow-wrap: anywhere;
+}
+
+.content pre,
+.content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.content code,
+.content pre {
+  font-family: monospace;
+}
+
+.content hr {
+  border: 0;
+  border-top: 1px solid var(--admin-border, #dce2df);
+}
+
+.legacy {
+  white-space: pre-wrap;
+}
+
+.markdown {
+  white-space: normal;
+}
+
+.issues {
+  padding: 8px 12px;
+  margin: 0 0 12px;
+  border: 1px solid var(--admin-danger, #aa3f38);
+  border-radius: var(--admin-radius-control, 8px);
+  color: var(--admin-danger, #aa3f38);
+}

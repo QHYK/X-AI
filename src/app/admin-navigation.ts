@@ -40,6 +40,10 @@ export const adminNavigation: readonly AdminNavigationGroup[] = [
       { label: 'Model Evaluation', href: '/review/models', preserveDate: true },
     ],
   },
+  {
+    label: 'Library',
+    items: [{ label: 'Contents', href: '/library/contents' }],
+  },
 ];
 
 /** Prefer the most specific match so Overview is not active on Analytics or Metrics. */

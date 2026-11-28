@@ -8,6 +8,21 @@ import { unified } from 'unified';
 
 export type LibraryRichTextFormat = 'legacy_html' | 'markdown_html';
 
+/** The old Manage palette; editor choices are a subset of the CSS policy below. */
+export const richTextPalette = [
+  { name: '默认', text: '#37352f', background: null },
+  { name: '灰', text: '#787774', background: '#f1f1ef' },
+  { name: '棕', text: '#9f6b53', background: '#f4eeee' },
+  { name: '橙', text: '#d9730d', background: '#faebdd' },
+  { name: '黄', text: '#cb912f', background: '#fbf3db' },
+  { name: '绿', text: '#448361', background: '#edf3ec' },
+  { name: '蓝', text: '#337ea9', background: '#e7f3f8' },
+  { name: '紫', text: '#9065b0', background: '#f6f3f9' },
+  { name: '粉', text: '#c14c8a', background: '#faf1f5' },
+  { name: '红', text: '#d44c47', background: '#fdebec' },
+] as const;
+export const richTextFontSize = { min: 10, max: 48, presets: [16, 18, 22] } as const;
+
 /** One policy for API validation and the later preview/reader renderers. */
 export const libraryHtmlPolicy = {
   tags: new Set([
@@ -52,13 +67,22 @@ export const libraryHtmlPolicy = {
   } as Record<string, Set<string>>,
 } as const;
 
-type Node = {
+export type RichTextNode = {
   type: string;
   tagName?: string;
   value?: string;
   properties?: Record<string, unknown>;
-  children?: Node[];
-  position?: { start?: { offset?: number } };
+  children?: RichTextNode[];
+  position?: { start?: { offset?: number }; end?: { offset?: number } };
+};
+type Node = RichTextNode;
+
+export type SafeRichTextNode = {
+  type: 'root' | 'text' | 'element';
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, string | number | Record<string, string>>;
+  children?: SafeRichTextNode[];
 };
 
 function markTaskLists(node: Node): void {
@@ -91,7 +115,26 @@ export function parseLibraryRichText(source: string, format: LibraryRichTextForm
   if (format === 'markdown_html') {
     return markdownParser.runSync(markdownParser.parse(source)) as Node;
   }
-  return htmlParser.runSync(htmlParser.parse(source)) as Node;
+  if (format === 'legacy_html') return htmlParser.runSync(htmlParser.parse(source)) as Node;
+  throw new Error('Unknown rich text format.');
+}
+
+export function isInsideLibraryRawHtml(source: string, start: number, end: number): boolean {
+  const visit = (node: Node): boolean => {
+    const from = node.position?.start?.offset;
+    const to = node.position?.end?.offset;
+    if (
+      node.type === 'html' &&
+      from !== undefined &&
+      to !== undefined &&
+      start >= from &&
+      end <= to
+    ) {
+      return true;
+    }
+    return Boolean(node.children?.some(visit));
+  };
+  return visit(markdownParser.parse(source) as Node);
 }
 
 function hasControl(value: string): boolean {
@@ -189,8 +232,24 @@ function validStyleValue(property: string, values: CssNode[]): boolean {
   return false;
 }
 
-export function validateLibraryStyle(style: string, tag: string): string[] {
+const reactStyleName: Record<string, string> = {
+  color: 'color',
+  'background-color': 'backgroundColor',
+  'font-size': 'fontSize',
+  'border-left': 'borderLeft',
+  margin: 'margin',
+  'padding-left': 'paddingLeft',
+};
+
+function inspectLibraryStyle(
+  style: string,
+  tag: string,
+): {
+  values: Record<string, string>;
+  issues: string[];
+} {
   const issues: string[] = [];
+  const values: Record<string, string> = {};
   let parseError = false;
   let comment = false;
   let ast: css.CssNode;
@@ -205,7 +264,7 @@ export function validateLibraryStyle(style: string, tag: string): string[] {
       },
     });
   } catch {
-    return ['style has invalid CSS.'];
+    return { values, issues: ['style has invalid CSS.'] };
   }
   const declarations = nodes((css.toPlainObject(ast) as CssNode).children);
   if (parseError || comment || declarations.length === 0) issues.push('style has invalid CSS.');
@@ -225,9 +284,29 @@ export function validateLibraryStyle(style: string, tag: string): string[] {
     const value = declaration.value as CssNode;
     if (value?.type !== 'Value' || !validStyleValue(property, nodes(value.children))) {
       issues.push(`style.${property} is invalid.`);
+      continue;
     }
+    if (
+      property === 'background-color' &&
+      nodes(value.children)[0]?.type === 'Identifier' &&
+      String(nodes(value.children)[0].name).toLowerCase() === 'transparent'
+    ) {
+      delete values.backgroundColor;
+      continue;
+    }
+    values[reactStyleName[property]] = css.generate(
+      css.fromPlainObject(value as unknown as Parameters<typeof css.fromPlainObject>[0]),
+    );
   }
-  return [...new Set(issues)];
+  return { values, issues: [...new Set(issues)] };
+}
+
+export function validateLibraryStyle(style: string, tag: string): string[] {
+  return inspectLibraryStyle(style, tag).issues;
+}
+
+export function readAllowedLibraryStyle(style: string, tag: string): Record<string, string> {
+  return inspectLibraryStyle(style, tag).values;
 }
 
 export function validateLibraryRichText(source: string, format: LibraryRichTextFormat): string[] {
@@ -327,4 +406,97 @@ export function validateLibraryRichText(source: string, format: LibraryRichTextF
   };
   visit(tree);
   return [...new Set(issues)];
+}
+
+function textContent(node: Node): string {
+  if (node.type === 'text') return node.value ?? '';
+  return (node.children ?? []).map(textContent).join('');
+}
+
+function safeNode(node: Node): SafeRichTextNode | null {
+  if (node.type === 'text') return { type: 'text', value: node.value ?? '' };
+  if (node.type !== 'root' && node.type !== 'element') return null;
+  if (node.type === 'element' && !libraryHtmlPolicy.tags.has(node.tagName ?? '')) return null;
+
+  const children = (node.children ?? [])
+    .map(safeNode)
+    .filter((child): child is SafeRichTextNode => child !== null);
+  if (node.type === 'root') return { type: 'root', children };
+
+  const tag = node.tagName!;
+  const attributes = node.properties ?? {};
+  if (tag === 'a' && typeof attributes.href === 'string' && !isSafeLibraryLink(attributes.href)) {
+    return { type: 'text', value: textContent(node) };
+  }
+  const properties: NonNullable<SafeRichTextNode['properties']> = {};
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name === 'style' && libraryHtmlPolicy.styledTags.has(tag) && typeof value === 'string') {
+      const style = inspectLibraryStyle(value, tag).values;
+      if (Object.keys(style).length) properties.style = style;
+    } else if (
+      name === 'href' &&
+      tag === 'a' &&
+      typeof value === 'string' &&
+      isSafeLibraryLink(value)
+    ) {
+      properties.href = value;
+    } else if (name === 'title' && tag === 'a' && typeof value === 'string' && !hasControl(value)) {
+      properties.title = value;
+    } else if (
+      name === 'start' &&
+      tag === 'ol' &&
+      typeof value === 'number' &&
+      Number.isInteger(value) &&
+      value >= 1 &&
+      value <= 2147483647
+    ) {
+      properties.start = value;
+    } else if (
+      name === 'align' &&
+      (tag === 'th' || tag === 'td') &&
+      typeof value === 'string' &&
+      ['left', 'center', 'right'].includes(value)
+    ) {
+      properties.align = value;
+    }
+  }
+  const heading = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)
+    ? `h${Math.min(Number(tag[1]) + 1, 6)}`
+    : tag;
+  return { type: 'element', tagName: heading, properties, children };
+}
+
+/** Parse and rebuild from the shared allowlist; source content is never changed. */
+export function sanitizeLibraryRichText(
+  source: string,
+  format: LibraryRichTextFormat,
+): { tree: SafeRichTextNode; issues: string[] } {
+  const issues = validateLibraryRichText(source, format);
+  try {
+    const tree = safeNode(parseLibraryRichText(source, format));
+    return { tree: tree ?? { type: 'root', children: [] }, issues };
+  } catch {
+    return { tree: { type: 'root', children: [] }, issues: ['why_recommend could not be parsed.'] };
+  }
+}
+
+/** A conservative opt-in format switch: keep valid HTML source only when both parsers agree. */
+export function prepareLegacyRichTextConversion(source: string): {
+  source: string | null;
+  issues: string[];
+} {
+  const legacy = sanitizeLibraryRichText(source, 'legacy_html');
+  if (legacy.issues.length) return { source: null, issues: legacy.issues };
+  const converted = sanitizeLibraryRichText(source, 'markdown_html');
+  if (converted.issues.length) return { source: null, issues: converted.issues };
+  const hasSensitiveWhitespace = (node: SafeRichTextNode): boolean =>
+    (node.type === 'text' && /[\n\r\t]| {2}/.test(node.value ?? '')) ||
+    Boolean(node.children?.some(hasSensitiveWhitespace));
+  if (hasSensitiveWhitespace(legacy.tree)) {
+    return { source: null, issues: ['Legacy whitespace or line breaks need manual review.'] };
+  }
+  if (JSON.stringify(legacy.tree) !== JSON.stringify(converted.tree)) {
+    return { source: null, issues: ['Legacy and Markdown HTML structures differ.'] };
+  }
+  return { source, issues: [] };
 }

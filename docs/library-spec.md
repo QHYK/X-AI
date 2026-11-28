@@ -1,6 +1,6 @@
 # Library Spec
 
-状态：**目标设计已确认，分阶段实施中**。Task 05 已完成数据层、初始 Migration、真实数据库与导入验收及代码收尾；Task 06 的 Library Public/Admin API 已实现。编辑器、管理页面、读者适配和图片资源迁移尚未实施。更新日期：2026-11-27（Asia/Shanghai）。本文是 Library 业务、模型、API、首轮公共编辑器/渲染和 CSS 的唯一规范；涉及全 Admin 的认证以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为唯一规范。
+状态：**目标设计已确认，分阶段实施中**。Task 05 数据层/导入、Task 06 Public/Admin API、Task 07A 公共样式、Task 07B 编辑渲染、Task 07C Contents 管理页面、Task 08B 历史资源复制及 Task 08C/08D 图片管理代码已完成。CDN 服务配置、生产写入权限、人工浏览器验收与读者适配尚未完成。更新日期：2026-11-28（Asia/Shanghai）。本文是 Library 业务、模型、API、首轮公共编辑器/渲染和 CSS 的唯一规范；涉及全 Admin 的认证以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为唯一规范。
 
 ## 1. 范围、职责与证据
 
@@ -15,8 +15,8 @@
 
 | 已核验事实 | 目标 / 剩余要求 |
 |---|---|
-| [IntroductionEditor](<../src/app/(admin)/review/in-depth/introduction-editor.tsx>) 是受控 textarea；有 draft/save/generate/冲突恢复，无公共工具栏/Markdown 预览 | 从文本输入交互出发新增业务无关的公共 MarkdownEditor，不搬入其生成/审核/CAS 逻辑 |
-| X-AI-field [package](../package.json) 没有 Markdown renderer/editor 依赖；已有 jsdom | UI 无需预先引入新编辑器库；Markdown/HTML 的成熟解析与净化依赖另按 §7.2 评估 |
+| [IntroductionEditor](<../src/app/(admin)/review/in-depth/introduction-editor.tsx>) 是受控 textarea；有 draft/save/generate/冲突恢复，无公共工具栏/Markdown 预览 | 公共 MarkdownEditor 已按文本输入方式实现；旧编辑器及其生成/审核/CAS 逻辑不批量迁移 |
+| X-AI-field [package](../package.json) 已有 Task 06 的 Markdown/HTML/CSS 解析依赖，Task 07B 未增加 UI 框架或新依赖 | 继续以 §7.2 的统一安全政策实现预览与渲染；Xfield 需单独适配 |
 | Xfield [SafeMarkdown](../../Xfield/apps/web/components/safe-markdown.tsx) 使用 react-markdown + remark-gfm，skipHtml | 新建 Library 专用渲染 profile，不能直接打开整个站点的 HTML 支持 |
 | 旧 Manage [编辑器:492](../../Xfield/apps/manage/app/components/content-manager.tsx#L492) 以 contentEditable 输出 HTML；summary 是普通 textarea | why_recommend 目标为 Markdown + 受限 HTML；summary 仍纯文本 |
 | [Admin Layout](<../src/app/(admin)/layout.tsx>) 已检查 Session；[Proxy](../src/proxy.ts) 已覆盖 Library | 后续 Library Page/API 仍须在各数据入口独立鉴权 |
@@ -53,6 +53,7 @@
 | `LIBRARY_DATABASE_SSL` | `true`/`false` 显式配置，缺值按 pg/连接 URL 的 TLS 配置；为 true 时启用证书校验，不默认复制 AI 当前 rejectUnauthorized:false。URL 的 sslmode 与显式选项不得互相冲突；目标证书链须实际验证 |
 | `LIBRARY_MIGRATION_DATABASE_URL` | 可选的独立 DDL 连接；缺值只允许使用已确认可执行 Migration 的 LIBRARY_DATABASE_URL，绝不使用 AI URL。需要专用 pooler/直连端点时配置它 |
 | `LIBRARY_ASSET_BASE_URL` | 业务静态资源 origin，生产 HTTPS（计划 cdn.xfield.club）；只允许 scheme+host/可选端口，不含凭据、子路径、query/fragment；未配置时需拼资源的 Library 响应明确503，不返回本机或 undefined 地址 |
+| `LIBRARY_ASSET_ROOT` | Admin 图片 API 写入使用的独立服务器文件根目录；本地配置已指向 `/var/www/xfield-assets`，生产启用前仍需配置和核验权限；不得回退到项目代码或部署目录 |
 
 变量不放入 NEXT_PUBLIC_*，不返回浏览器。Next 环境由框架加载；Library CLI/config 沿用已验证的 `shell > .env.local > .env` 顺序，不顺带改变旧 Drizzle config 的加载行为。TLS、pooler/DDL 支持、配额、Data API/RLS 权限仍是部署验收项，不以“Supabase”名称代替验证。
 
@@ -175,7 +176,7 @@ UI至少覆盖既有数据中的 type：书籍、视频、文章、播客、网�
 
 cover_path/icon_path存单个`/`开头的静态路径，例如 `/covers/example.webp`、`/icons/notion/book_blue.svg`。允许真实Unicode文件名；拒绝协议相对`//`、scheme、凭据、反斜线、query/fragment、`.`/`..`目录、编码后等价的越根路径或控制字符。URL组合只在服务端进行，对路径段正确编码，不双重编码、不丢`/ai`或误加`/ai`到CDN。
 
-API输出`cover: string|null`与`icon: string`计算值，不返回数据库连接或要求浏览器拼CDN域名。cover_path=NULL时cover=NULL；icon_path=NULL时按下表选默认资源路径再拼URL。维护页可同时看到path和计算后的URL，但不引入上传/图片生成服务。
+API输出`cover: string|null`与`icon: string`计算值，不返回数据库连接或要求浏览器拼CDN域名。cover_path=NULL时cover=NULL；icon_path=NULL时按下表选默认资源路径再拼URL。维护页可同时看到path和计算后的URL；上传能力留待 Task 08 后续阶段。
 
 | type | 默认作品Icon路径（相对静态根） |
 |---|---|
@@ -192,6 +193,22 @@ API输出`cover: string|null`与`icon: string`计算值，不返回数据库连�
 新Library适配器以API字段为权威：明确cover=NULL就是无封面，列表用Icon，详情用已有默认装饰图；只在兼容仍未提供cover字段的旧接口时保留标题查图。这样管理端清空cover_path才会生效。该分支调整必须与Xfield适配一起验收，不能仅换环境变量却保留旧`cover ?? titleMap`逻辑。
 
 CDN资源未就绪不切读。默认详情WebP缺失问题需在后续实施中确认修正到已有JPG或补正确文件，不自动制造图片；坏图不能改变内容排序，不追加Source Logo新规则。作品Icon网络失败时可保留读者端已有本地类型Icon兜底，不能让失败的API图片遮住标题。
+
+**Task 08 图片管理**：Cover/Icon 共用图片上传组件和服务端处理逻辑，支持本地上传、输入远程 HTTP(S) URL 下载、引用既有相对路径。上传默认原文件名，下载默认 URL 文件名；无有效文件名时由用户填写，两者都可人工改名。按实际格式确定原图后缀并自动生成同主文件名的 WebP 后缀；提供查重按钮检查目标目录的原图及 WebP，保存时服务端再次检查并防并发覆盖。文件名须校验以防路径穿越；更换图片采用新文件名，不覆盖旧文件。
+
+上传和下载进入同一校验、解码、尺寸调整、WebP 转换与存储流程。原图保留原格式、分辨率和内容；原图与 WebP 同目录同主文件名，原图已是 WebP 时可直接复用。转换保留宽高比、透明背景，不放大小图；具体尺寸和质量结合读者端展示在 Task 08 确定，先检查现有 Sharp 依赖及可用性。处理失败不得返回成功路径，也不能留下本次不完整文件。校验实际图片格式、文件大小和解码像素数；下载设置超时及大小限制，防范内网地址、DNS rebinding 和重定向绕过。接口复用 Admin Session 与写入 Origin 鉴权。
+
+图片直接存储在腾讯云服务器独立于代码和部署目录的持久化目录，根目录由服务端环境变量配置；Cover/Icon 分目录，Nginx 提供静态资源，目标经 Cloudflare 和 `cdn.xfield.club` 分发。新增图片的数据库路径指向 WebP，已导入的历史路径保持原样；API 按现有契约拼 URL，不新增字段或资源表。具体目录先核对历史路径及 Nginx 配置。不使用 Supabase Storage、R2 或其他对象存储；首轮不做内容 hash 查重、旧图/孤立图自动删除、覆盖/版本管理、缓存清除、媒体中心或处理队列。Task 07C 仅提供路径编辑与预览，不预建上传接口或按钮。
+
+**Task 08A 环境核对（2026-11-28，只读）**：生产库54行的51个封面路径和23个显式 Icon 路径与已批准映射一致；ID 1/10/23 封面仍为 NULL，ID 23 Icon 仍为 NULL。旧 Web 的 `public/covers` 为104文件（70.84 MiB），`public/icons/notion` 为27个SVG；61个实际需要的不同路径（含类型默认 Icon）在旧站均可读取，服务器与本地资源文件同一 Git 提交且工作树未修改资源。当前 `cdn.xfield.club` 直接解析至源站，公网响应未见 Cloudflare 代理；生效 Nginx 无该域名的静态站点，HTTP 404，HTTPS 证书域名不匹配。不能将现状当作已就绪 CDN。
+
+**Task 08B 资源目录与复制结果（2026-11-28）**：独立持久化根目录确定为 `/var/www/xfield-assets/`，不设额外 Library 层级。旧 Xfield `apps/web/public/` 已完整复制到该根目录，包含 `covers/`、`icons/`、`home/`、`source-logos/` 及根部 favicon/logo 等文件；源、目标各187文件、75,599,072字节，逐文件相对路径和大小一致。此前 Cover/Icon 131文件的逐文件 SHA-256 也一致；扩展复制的其他文件按用户要求未做哈希检查。源文件与目标均保留，未压缩、转换、覆盖不同内容的同名文件或修改数据库。源/目标清单、Cover/Icon 哈希与验收记录保存在 Git 忽略的 `runtime/library-assets/task-08b-2026-11-28/`。54条数据库记录的51个封面、23个显式 Icon 与类型默认 Icon 共61个不同路径均在目标目录，且继续沿用旧路径；历史 ID45 的 GIF 保持原样。生产服务器 X-AI-field `.env.local` 尚未配置两个资源变量，本地 `.env.local` 已配置；本轮未改环境变量值。
+
+**后续服务器门禁**：新增图片的原图与 WebP 将同目录同主文件名保存；Nginx 为 `cdn.xfield.club` 配置静态 root、匹配的 HTTPS 证书，再核验 Cloudflare 代理和回源。启用上传前须核验应用的非 root 运行身份与目录最小写权限，Nginx 只读，并补齐生产环境变量。Task 08B 未修改 Nginx、证书、DNS、systemd 或部署流程；CDN 当前不可用不阻塞后续代码开发，但不能作为上线可访问性验收通过。
+
+**Task 08 图片处理参数（已实施）**：依据读者端封面列表190px、首页最高320px、详情图最高320px与 Icon 最大58px，新增封面 WebP 最长边2048px、质量80，栅格 Icon WebP 最长边256px并优先无损；均不放大、保留透明背景及比例，原图字节和分辨率不变。新增输入支持 JPEG/PNG/WebP；历史 SVG Icon 和 GIF 保持原样引用。原图已是 WebP 时校验后可复用单文件，不生成同名第二份。远程下载对每次 DNS/连接及跳转目标校验公网地址，限制重定向、时长、字节数和解码像素；不信任 URL 后缀或 Content-Type 代替实际解码。具体限值与实现状态见下段。
+
+**Task 08C/08D 实施状态**：共用服务端图片处理与 Admin 图片组件已接入 Cover/Icon；本地上传和远程下载均经 Sharp 实际解码校验，保留原图字节，生成相同主文件名的 WebP（原生 WebP 在尺寸限值内复用单文件，超限或带非默认方向的 WebP 明确拒绝）。单文件上限10 MiB、解码像素上限4000万；远程下载总超时12秒、最多3次重定向，每跳校验全部 DNS 地址并将连接固定到已核验的公网地址。文件名允许中文及内部空格，拒绝目录分隔符、控制字符、编码路径及首尾空格；查重检查同主文件名，保存使用排他创建，失败清理本次文件。上传返回资源相对路径和本次处理的 WebP 数据预览，不直接更改内容记录。历史 GIF/SVG 仍只作路径引用。CDN 未就绪时新图可用本地文件或返回的数据预览；旧图加载失败只影响预览。Task 07C 的 `next/image` 运行时导入错误已改为原生图片预览。正式资源目录和生产数据库未用于写入测试。
 
 ### 4.2 首页精选
 
@@ -217,6 +234,9 @@ added_at为真实DATE；pg/Drizzle使用字符串模式，API输出有效`YYYY-M
 | 公开详情 | GET /api/library/contents/:id | /ai/api/library/contents/15 |
 | 管理列表/创建 | GET / POST /api/admin/library/contents | /ai/api/admin/library/contents |
 | 管理详情/全量更新/删除 | GET / PUT / DELETE /api/admin/library/contents/:id | /ai/api/admin/library/contents/15 |
+| 图片文件名查重/处理 | GET / POST /api/admin/library/assets | /ai/api/admin/library/assets |
+
+图片查重 GET 必填 `kind=cover|icon` 与 `name`，返回 `{available:boolean,conflicts:string[]}`；非法参数400。图片处理 POST 使用 `multipart/form-data`，必填 `kind` 及 `file` 或 `url` 二选一；`name` 可选，缺省从源文件名或 URL 路径提取，无法得到合法名称时须人工填写。成功201返回 `{path,originalPath,previewDataUrl}`，其中 `path` 是供既有内容 POST/PUT 保存的 WebP 相对路径。保存时同名冲突409；文件过大413；不支持或无法解码的格式415；存储配置不可用503。两者独立执行 Admin Session 检查，POST 执行同源 Origin 检查，均不写 `contents`。不提供公开文件服务；预览数据仅包含本次已处理图片。
 
 ID必须为正整数且在PostgreSQL integer范围内，非法/越界400；featured_order同样检查integer范围。已定义的单值query参数不接受重复，非法类型返回400；初版不接受让消费者误以为已分页的limit/cursor。Public用于同域/SSR，不新增通配CORS或依赖浏览器直连数据库。
 
@@ -307,6 +327,8 @@ legacy_html行的未改why_recommend与format原样回传可保存其他字段�
 
 ### 6.1 路由、导航和目录
 
+**实施状态（Task 07C）**：`/library/contents` 列表及独立新增、编辑页已落地；服务端读取前独立检查 Session，客户端复用 Admin API、公共 MarkdownEditor/Renderer/转换预览与资源路径组件。真实54条只读查询及 ID53 格式解析通过；登录后浏览器视觉验收仍待完成。生产新格式写入继续受 §5.2 的读者适配先行门禁约束。
+
 首个页面固定`src/app/(admin)/library/contents/`，应用内`/library/contents`、外部`/ai/library/contents`。在admin-navigation.ts增加LIBRARY分组、Contents入口，不传Daily date；不新增分类Tab、Library Dashboard或其他管理模块。Sidebar的移动展开、active、logout与skip-link复用。
 
 建议最小组织如下，文件名可在不改变职责/契约时微调，不建立通用后台框架：
@@ -323,7 +345,9 @@ src/lib/library-contracts.ts
 src/lib/markdown-html-policy.ts
 ```
 
-Server Page在读取管理数据前检查Session；Client表单负责draft、选择记录、CRUD、取消、请求忙状态和未保存提示。summary用textarea；why_recommend用公共MarkdownEditor或legacy兼容区。Type/Platform/评分保留当前值；资源显示path输入与安全预览，featured_order为可空正整数输入，不提供上传和隐式重排。
+Server Page在读取管理数据前检查Session；Client表单负责draft、选择记录、CRUD、取消、请求忙状态和未保存提示。summary用textarea；why_recommend用公共MarkdownEditor或legacy兼容区。Type/Platform/评分保留当前值；资源显示path输入与安全预览，上传能力见§4，featured_order为可空正整数输入，不提供隐式重排。
+
+内容表单的语言和标签共用受控多选：语言固定提供中文(zh)、English(en)、日本語(ja)、Español(es)、Français(fr)、Deutsch(de)、한국어(ko)、Русский(ru)，按此顺序展示且不创建新代码；历史未知代码仍显示并保留。标签预设数学、物理、化学、生物、计算机、投资、经济、心理学、哲学、历史、自然、创业、个人成长、DIY、Science、包罗万象，并合并现有内容中的标签；允许创建新标签。候选项按精确字符串去重，不因此改写记录数组。适合人群为每行一条的文本区，显示时转义条目内换行和反斜线，未编辑时全量PUT保留原数组。桌面语言/标签各半行，五维评分按难度、深度、专业度、原创性、制作成本排列。
 
 新建/编辑/删除请求期间防重复提交，失败保留输入；全量保存成功更新当前记录并按服务端顺序刷新列表。保存成功但刷新失败应提示“已保存，列表刷新失败”，不误报未保存。删内容需现有风格的确认，不联动删除资源。普通PUT最后成功者覆盖，未提供并发版本/CAS功能，不复用Introduction的Generate。
 
@@ -333,7 +357,9 @@ Server Page在读取管理数据前检查Session；Client表单负责draft、选
 
 ### 6.2 公共CSS职责
 
-- 新`src/app/(admin)/admin-tokens.css`只由Admin Layout导入，在`[data-admin]`容器提供变量，不污染公开页面/登录页。按功能分组并注释；Library先消费，Review只做原值替换。
+**实施状态（Task 07A/07C）**：Admin 专属 tokens 与公共内容 Header 样式已落地，ReviewHeader 及 Library Contents 已接入；Dashboard、Memory 等历史页面仍使用各自的局部样式。
+
+- 新`src/app/(admin)/admin-tokens.css`只由Admin Layout导入，在`[data-admin]`容器提供变量，不污染公开页面/登录页。按功能分组并注释；Review只做原值替换，Library页面后续复用。
 - `admin-layout.module.css`拥有Shell/内容区域与**公共内容Header**；ReviewHeader继续保留React语义与dateForm逻辑，改引用公共Header类。Library使用同类但自己的eyebrow，不硬套Human Review文案/日期。
 - Review业务卡片、sticky saveBar、ranking、split grid保持各模块，不把所有Admin样式统一重写。
 
@@ -391,6 +417,8 @@ Server Page在读取管理数据前检查Session；Client表单负责draft、选
 
 ## 7. 公共MarkdownEditor与渲染契约
 
+**实施状态（Task 07B/07C）**：公共受控编辑器、双格式安全渲染器、同源格式政策与保守的人工转换预览已落地并接入 Library 编辑页。格式测试与临时浏览器预览已通过，跨仓读者端和真实历史 ID53 的浏览器对照仍待后续验收。
+
 ### 7.1 基础交互与业务隔离
 
 用受控textarea保留现有IntroductionEditor的文本输入方式，外加小工具栏和Write/Preview（或并排）视图；接口以`value`、`onChange`、label/disabled等基础属性为限。用selectionStart/selectionEnd/setRangeText或等价方式插入语法并恢复焦点/选区；支持键盘操作、撤销/重做且不得因React更新丢光标，具体浏览器行为必须验收。
@@ -399,7 +427,7 @@ Server Page在读取管理数据前检查Session；Client表单负责draft、选
 
 ### 7.2 依赖评估与渲染流水线
 
-**实现建议**：不需要先选新WYSIWYG/Markdown编辑器库。X-AI-field需增加成熟Markdown渲染基础能力，不能用jsdom/正则充当Markdown parser。优先复用Xfield现有`react-markdown + remark-gfm`路线，配合`rehype-raw + rehype-sanitize`和受限CSS/URL政策；Xfield在Library专用profile中补HTML解析/过滤，现有SafeMarkdown的skipHtml继续保护其他页面。本任务不安装依赖、不钉尚未验证的版本。
+**实现方式**：X-AI-field复用Task 06的`remark-parse + remark-gfm + remark-rehype + rehype-raw`、`rehype-parse`与`css-tree`，服务端校验和安全React渲染共用同一allowlist；Task 07B未增加依赖，也未使用jsdom/正则充当Markdown parser。Xfield在Library专用profile中补HTML解析/过滤，现有SafeMarkdown的skipHtml继续保护其他页面；两仓不跨仓import。
 
 统一目标流水线：Markdown/CommonMark+GFM受支持子集 → 解析受限HTML为AST → 检查/规范化允许的style值和URL → 最终allowlist净化 → 受控React组件输出。后续插件/组件不得把不可信属性重新加回去。服务端校验、编辑预览和读者呈现使用同一格式政策；不能只在预览过滤。raw HTML解析必须配套净化，不能把`skipHtml=false`当安全实现。[react-markdown说明](https://github.com/remarkjs/react-markdown#appendix-a-html-in-markdown)、[rehype-sanitize说明](https://github.com/rehypejs/rehype-sanitize#security) 支持该边界。
 
@@ -478,7 +506,7 @@ markdown_html只保存Markdown+受限HTML源，不存预览HTML。新建为此�
 
 ID53样例需保留加粗、16px、红/黄文字、引用3px solid #d7d4c8、margin8px 0、padding-left12px与#55584f文字色。另以人工构造的高亮、字号10/48、链接/标题/列表/斜体/删除线、非法CSS/URL与代码文字覆盖新能力。旧54条样本不能代替这些测试。
 
-**实际验证状态**：已核验样本语法可由本契约表达；尚未实现converter/新renderer，未声称转换后浏览器布局或AST往返已通过。正式开放转换前必须通过文本、结构、样式和浏览器视觉对照；有差异就阻断那条转换，不批量转换历史数据，不换其他Admin编辑器。
+**实际验证状态**：已实现安全renderer与保守converter；converter保持合法HTML源码，仅在legacy与markdown_html两条解析分支的安全结构一致且无敏感空白时提供待确认草稿，否则明确阻断。它不承担通用HTML→Markdown语法改写。人工构造样本的结构、样式及浏览器预览已核验；真实ID53的浏览器视觉往返与跨仓对照尚未完成。正式开放转换前必须通过文本、结构、样式和浏览器视觉对照；有差异就阻断那条转换，不批量转换历史数据，不换其他Admin编辑器。
 
 ## 8. Authentication接入
 
@@ -488,7 +516,7 @@ Library接入必须同时具备：Proxy matcher覆盖`/library/:path*`、Admin L
 
 统一页面helper的最小实现建议、partial rendering限制与全Admin验收范围以全局规范为准。Library连接失败不妨碍登录或其他Admin/AI页面；Session不依赖Library数据库。
 
-**Task 04 实施状态**：全 Admin 的共用页面鉴权、Layout 检查和 Proxy 的 Library matcher 已实现，详见 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全)。Library 页面和 API 仍未实施，后续新增的各入口须按本节完成独立鉴权。
+**实施状态**：Task 04已完成全Admin共用页面鉴权、Layout检查和Proxy的Library matcher；Task 06已完成Library Admin API各入口的独立鉴权；Task 07C管理页面在读取业务数据前独立检查Session。全局规则见 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全)。
 
 ## 9. 数据、资源与上线顺序
 
@@ -525,7 +553,7 @@ Library接入必须同时具备：Proxy matcher覆盖`/library/:path*`、Admin L
 ### 10.3 尚需实际验证的事项
 
 - 用户已在独立 Library Supabase Project 手动应用 Migration 并导入54条历史记录。Task 05C 已核验实际连接、迁移 hash 和真实约束。Task 05D 的旧 MySQL 只读快照含三表121/83/135条关系，dry-run 无数据/约束冲突；导入提交报告记录54行、ID 1–54、identity sequence 下一值55，源 hash 与原 plan 一致。原值、日期、精选顺序、51个封面和23个显式Icon的逐字段验收见迁移运行报告；项目配额、备份在隔离 MySQL 的恢复实测及后续 CDN 权限仍待验收。恢复演练须在旧 MySQL 退役前完成。
-- 渲染解析依赖的具体版本/Node与Next客户端兼容、严格CSS/URL净化及跨仓fixture一致性、textarea编辑浏览器行为；尚未安装渲染依赖或验证该功能。
+- Task 07B复用现有解析依赖，Node/Next构建、同源CSS/URL净化、编辑选区与桌面/440px浏览器预览已验证；真实历史ID53视觉往返、更多设备上的撤销/重做和Xfield跨仓fixture仍待验证。
 - converter对ID53及其他保留格式的浏览器保真；无法保真不能切格式，不是允许丢失内容。
 - CDN证书/目录、作品Icon与素材权利、旧服务停写/回滚/退役窗口。Task 05D 已确认 ID 1/10/23 缺失封面和 ID 23 不确定 Icon 保留 NULL；不再以这四个空值阻塞导入。
 

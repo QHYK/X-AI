@@ -1,0 +1,47 @@
+[data-admin] {
+  /* Surfaces */
+  --admin-bg-page: #f4f6f5;
+  --admin-bg-surface: #fff;
+  --admin-bg-subtle: #f2f5f3;
+  --admin-bg-active: #e6f0e9;
+
+  /* Text */
+  --admin-text-primary: #17201c;
+  --admin-text-body: #34443c;
+  --admin-text-muted: #607068;
+  --admin-text-label: #5e6d65;
+  --admin-text-control: #24322b;
+  --admin-text-hint: #7b8981;
+  --admin-text-on-accent: #fff;
+
+  /* Borders, actions, and states */
+  --admin-border: #dce2df;
+  --admin-border-subtle: #e7ebe9;
+  --admin-border-control: #c5cfca;
+  --admin-accent: #315a45;
+  --admin-brand: #234a36;
+  --admin-success: #356047;
+  --admin-danger: #aa3f38;
+
+  /* Typography */
+  --admin-title-size: clamp(2rem, 4vw, 3.4rem);
+  --admin-description-size: 0.92rem;
+  --admin-eyebrow-size: 0.72rem;
+  --admin-label-size: 0.76rem;
+  --admin-button-size: 0.78rem;
+  --admin-weight-label: 700;
+  --admin-weight-action: 750;
+  --admin-weight-emphasis: 800;
+  --admin-leading-title: 1;
+  --admin-leading-body: 1.65;
+
+  /* Spacing and geometry */
+  --admin-page-padding: 30px;
+  --admin-header-gap: 24px;
+  --admin-control-gap: 9px;
+  --admin-space-section: 16px;
+  --admin-control-height: 34px;
+  --admin-radius-control: 8px;
+  --admin-radius-bar: 10px;
+  --admin-radius-card: 13px;
+}
