@@ -26,9 +26,9 @@ X-AI-field 同时包含 Internal Dashboard，用于运行观察、Daily Job Repo
 
 ### 3.1 全 Admin 的统一边界
 
-所有 Admin 页面必须登录，所有 Admin API 必须执行服务端鉴权；不因是否出现在 Sidebar 而改变。现有 `/dashboard/*`、`/review/*`、`/prompts`、`/memories`、`/newsletter-parser`、`/content-discovery` 保留 URL；Library 目标 `/library/*` 适用相同规则。Route Group、Layout 和菜单不是独立授权系统。未登录页面跳到 `/login`（遵循 basePath），未登录 `/api/admin/*` 返回 JSON 401。
+所有 Admin 页面必须登录，所有 Admin API 必须执行服务端鉴权；不因是否出现在 Sidebar 而改变。现有 `/dashboard/*`、`/review/*`、`/prompts`、`/memories`、`/newsletter-parser`、`/content-discovery` 保留 URL；Library `/library/*` 适用相同规则。Route Group、Layout 和菜单不是独立授权系统。未登录页面跳到 `/login`（遵循 basePath），未登录 `/api/admin/*` 返回 JSON 401。
 
-`/`、`/login`、`/api/auth/*` 按既有登录/退出契约工作；已有 `/api/in-depth`、`/api/brief`、`/api/content/read-more` 保持匿名。计划中的 Library Public GET 见 [Library Spec](../library-spec.md#5-public--admin-api)，不能将其与管理接口一并要求 Session。
+`/`、`/login`、`/api/auth/*` 按既有登录/退出契约工作；已有 `/api/in-depth`、`/api/brief`、`/api/content/read-more` 保持匿名。Library Public GET 见 [Library Spec](../library-spec.md#5-public--admin-api)，不能将其与管理接口一并要求 Session。
 
 管理员密码仍为服务端环境变量中的 scrypt hash。登录生成随机、不透明 Session Cookie，服务端文件保存 token hash 对应的会话记录/过期信息，独立于业务数据库及 Pipeline runtime。退出删除记录，密码 hash 变化使旧会话失效。继续复用 `hasAdminSession`、`adminApiError`、`sameOrigin`、现有登录/Session/Cookie；不增加用户表、RBAC/角色/权限表或 Library Supabase Auth。
 
@@ -40,7 +40,7 @@ X-AI-field 同时包含 Internal Dashboard，用于运行观察、Daily Job Repo
 - Layout 可能在客户端导航中复用，路由子树也可能并行计算；Layout redirect/隐藏 children 不保证数据入口未运行。因此 **Server Page/管理数据的 HTTP 入口在读取受保护数据前也验证 Session**，流式/RSC 响应不能先发数据后检查。可在同一请求内复用验证，但不能以 Layout 或 Proxy 为唯一边界。[Next.js 官方说明](https://nextjs.org/docs/app/guides/authentication#layouts-and-auth-checks) 明确了 partial rendering 的限制。
 - 每个管理 Route Handler 必须独立先执行 `adminApiError`（可委托共用 handler/helper，但认证必须先于业务），再校验业务输入/访问 DB/写文件/触发任务，不能依赖 Proxy 已跑。未来若增加 Server Action，同样在动作入口验证。底层也供 Worker 使用的通用 AI 查询函数不被迫依赖浏览器 Cookie；保护放在可信的管理页面/HTTP操作入口，不让请求方自报“已认证”。
 
-**实施状态（2026-11-28）**：既有密码、文件 Session、Cookie、`adminApiError` 与 `sameOrigin` 继续复用。Admin Layout 和各管理数据入口独立检查 Session，Proxy matcher 覆盖 `/library/:path*`。Library 内容 API、页面和图片 API 均已接入；图片 GET/POST 在读取或写入文件前独立鉴权，POST 还校验 Origin。Task 04 的匿名页面/RSC、API 401、非法 Origin 403、登录/退出回归已通过；Library 图片 API 的同类测试使用临时资源目录，登录后完整浏览器验收仍待用户完成。
+**实施状态**：既有密码、文件 Session、Cookie、`adminApiError` 与 `sameOrigin` 继续复用。Admin Layout 和各管理数据入口独立检查 Session，Proxy matcher 覆盖 `/library/:path*`。Library 内容 API、页面和图片 API 均已接入；图片 GET/POST 在读取或写入文件前独立鉴权，POST 还校验 Origin。Task 04 的匿名页面/RSC、API 401、非法 Origin 403、登录/退出回归及 Library 管理页人工浏览器验收已通过；生产图片写入和目录权限尚待专项验收。
 
 ### 3.3 写请求与部署约束
 

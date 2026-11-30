@@ -170,19 +170,16 @@ Put Back 部署需通过 `npm run db:migrate` 应用 `0020_digest_put_back.sql` 
 
 管理入口与行为见 [Technical Spec](04-technical-spec/admin-api.md#75-memory-管理)，字段见 [Data Model](05-data-model/memory.md#memories)。
 
-### Library 接入计划与运行门禁
+### Library 运行与迁移
 
-Library 数据层、独立初始 Migration 和54条历史记录已落地；API/UI/资源切换尚未实施。其唯一目标定义见 [Library Spec](library-spec.md)：连接与 Schema 见 §2–3，迁移原则见 §9，验收见 §10。本节维护操作入口与执行门禁。
+Library 使用独立 Supabase PostgreSQL、独立 Drizzle Schema/Migration 和 Public/Admin API；Xfield 通过公开 API 读取，静态资源由 `https://cdn.xfield.club` 提供。2026-11-30，旧 Xfield MySQL 业务库与专用账号已退役，MySQL 服务停止并禁用；历史导入工具已从本仓移除。业务与资源契约见 [Library Spec](library-spec.md)；本节只记录仍受支持的操作入口。
 
-- 独立入口：`npm run db:library:generate`、`npm run db:library:check`、`npm run db:library:migrate`，均绑定 `drizzle.library.config.ts` 和 `drizzle-library/`；`npm run test:library-data-layer` 为不连接数据库的连接/Schema/Migration 静态回归。新 config 按 Shell > `.env.local` > `.env` 读取 Library 变量；旧 AI config 不变。运行配置和目标定义见 Library Spec §2。
-- `npm run test:library-postgres` 会连接 Library 和 AI 项目，只读核对端点、迁移 hash、正式表 Schema/RLS；约束、trigger 和 identity 的写入测试只在事务中的临时表执行并回滚，不要求正式表为空，也不调用正式 sequence。Library 缺配置不要求 AI-only 环境补连接，不把 Library Migration 自动串进 AI 部署/Worker；不重复运行已应用的初始 Migration。
-- `npm run library:migration:dry-run` 从相邻 Xfield 的 `apps/api/.env` 读取旧 MySQL 配置，只使用一致性只读事务；可用 `-- --mysql-env=/absolute/path` 指定配置。它在被忽略的 `runtime/library-migration/<timestamp>/` 以 0600 权限保存四表原始行与 DDL 备份、SHA-256、可在**新建空 MySQL 库**恢复的 `source-restore.sql`、逐条转换报告和待批准 plan；只读检查 Library 目标空表与 Migration，不写目标。用户已确认：旧库保持只读、目标为空时，本次导入不以完整恢复演练为阻塞条件；旧 MySQL 退役前必须完成该演练。
-- 旧库迁移如需重新核查，可用本地隧道：`ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13306:127.0.0.1:3306 ubuntu@43.167.243.241`。临时私有配置按需置于被 Git 忽略的 `runtime/library-migration/mysql-tunnel.env`，权限 0600；`MYSQL_HOST=127.0.0.1`、`MYSQL_PORT=13306`、`MYSQL_DATABASE=xfield`、`MYSQL_SSL=0`，另填旧库只读凭证。先验证 MySQL 握手和 `SELECT DATABASE()`，仅端口监听不代表隧道可用。Task 05E 已清除本地临时隧道配置；保留备份与运行报告。
-- 历史正式模式为 `npm run library:migration:execute -- --plan=/absolute/path/to/plan.json --mysql-env=/absolute/path/to/mysql-tunnel.env`。脚本重新只读读取旧库，核对源 hash、映射、目标空表和迁移历史；单事务插入、逐字段回读比较后对齐 identity sequence。当前目标已有54条记录，脚本会拒绝再次导入；该命令保留用于追溯与 Task 10 前的恢复审查，不作为日常同步命令。远程非 TLS 连接仍被正式模式拒绝。
-- 正式事务提交前失败自动回滚。提交后若需撤销，应先核对目标未发生后续写入和本次逐字段报告，再由负责人使用已验证的 Supabase 备份恢复；不得盲删 ID 或重跑初始 Migration。
-- 历史验收命令 `npm run library:migration:verify -- --plan=/absolute/path/to/approved/plan.json` 只读逐条核对54行的21个导入字段、另外2个时间戳、23列、ID、日期、HTML、数组、评分、精选顺序、资源路径及 identity sequence；它是一次性数据验收，不属于常规回归。迁移与验收工具留至 Task 10 旧 MySQL 正式退役时再删除。
-- 后续切换仍需资源环境准备、Xfield 双格式与 DTO 兼容、Library 读写切换和回归/回滚窗口；旧服务退役须另行批准。该顺序的业务细节只在 Spec 维护；本文没有图片迁移或退役命令。
-- 公共 Markdown renderer 尚未安装，旧 HTML 未转换。Task 05C 的事务测试已经验证实际约束、trigger 与 RLS；配额、备份恢复演练和 CDN 仍需人工验收。
+- Schema Migration：`npm run db:library:generate`、`npm run db:library:check`、`npm run db:library:migrate` 使用 `drizzle.library.config.ts` 和 `drizzle-library/`，与 AI Migration 完全隔离。已应用的初始 Migration 不重复初始化。`npm run test:library-data-layer` 为离线连接/Schema/Migration 回归。
+- `npm run test:library-postgres` 会连接 Library 与 AI 项目；正式表与 Migration/RLS 只读核对，写入约束测试使用事务内临时表并回滚。本次退役验收不运行任何连接正式 Library 库的写入测试。
+- `LIBRARY_ASSET_BASE_URL` 用于 Public API 的 Cover/Icon URL；生产需 HTTPS。`LIBRARY_ASSET_ROOT` 指向独立资源根目录，图片 API 只在固定的 `covers/`、`icons/notion/` 写入。历史 `apps/web/public/` 已复制至 `/var/www/xfield-assets/`，数据库相对路径保持不变；Task 08B 的清单与报告保留在被 Git 忽略的 `runtime/library-assets/`。`npm run test:library-assets` 仅使用临时目录。
+- 生产图片上传、非 root 运行身份与资源目录最小写权限尚待专门验收。启用前核对两个资源环境变量、目录权限和服务身份；本次不进行生产写入测试。CDN HTTPS 已通过人工访问，证书续签与 Cloudflare 完整回源/缓存仍需运维监控。
+- 最终旧库 SQL 备份：服务器 `/var/backups/xfield-mysql/xfield-final-2026-11-30.sql`（root:root，0600），本地副本在被 Git 忽略的 `runtime/library-migration/final-retirement-2026-11-30/xfield-final.sql`；两份大小 92,103 字节，SHA-256 均为 `ad729e75f9a7bec732a2e5d275bdfe73db6d600952587af7ac6bb09ad3dec72b`。历史原始快照、DDL、恢复 SQL、映射、plan 与 report 继续保留在 Git 忽略目录，不提交 Git。用户已明确免除旧库退役前的备份恢复演练。
+- 常规回归使用 `test:library-api`、`test:library-admin-ui`、`test:rich-content`、`test:library-assets`。`test:library-api-postgres` 仅在允许连接并使用事务临时表的环境运行；不要把历史数据导入命令当作日常操作。
 
 ## 3. Production Processing 命令
 
@@ -555,23 +552,28 @@ npm run test:prompt-management
 npm run test:fragment-key-references
 ```
 
-### Library 数据层
+### Library 数据层、API 与内容管理
 
-离线验证连接配置、Pool 隔离、Schema 与独立 Migration 产物，不连接数据库：
+离线验证连接配置、Pool 隔离、Schema、独立 Migration 产物、API 契约、富文本安全渲染/编辑及管理页交互，不连接数据库：
 
 ```bash
 npm run test:library-data-layer
+npm run test:library-api
+npm run test:library-assets
+npm run test:rich-content
+npm run test:library-admin-ui
 ```
 
 手动真实 PostgreSQL 回归见上文运行门禁；它会连接两库，在事务中的临时表测试约束，不要求正式表为空，也不写业务表：
 
 ```bash
 npm run test:library-postgres
+npm run test:library-api-postgres
 ```
 
 ## 7. Reusable Diagnostics and Smoke Tests
 
-以下为人工数据库集成验证与诊断，不是安全 Mock 集合。除上文经用户明确指定、要求空表且事务回滚的 Library 验收外，数据库测试仅可使用独立测试库；执行前核对脚本实际加载的连接配置，不能只假定 Shell 指向测试环境。
+以下为人工数据库集成验证与诊断，不是安全 Mock 集合。除上文 Library 临时表回归外，写入数据库测试仅可使用独立测试库；执行前核对脚本实际加载的连接配置，不能只假定 Shell 指向测试环境。
 
 这些命令可能调用真实外部服务、读取真实数据库或写入本地 `runtime/`；不要把它们当作无副作用 regression tests。
 

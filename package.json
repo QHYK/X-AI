@@ -23,9 +23,6 @@
     "test:rich-content": "tsx scripts/test-rich-content.ts",
     "test:library-admin-ui": "tsx scripts/test-library-admin-ui.ts",
     "test:library-api-postgres": "tsx scripts/test-library-api-postgres.ts",
-    "library:migration:dry-run": "tsx scripts/migrate-library.ts --dry-run",
-    "library:migration:execute": "tsx scripts/migrate-library.ts --execute",
-    "library:migration:verify": "tsx scripts/verify-library-import.ts",
     "db:seed": "tsx scripts/import-sources.ts",
     "daily": "tsx scripts/run-daily-workflow.ts",
     "discovery": "tsx scripts/run-discovery-workflow.ts",
@@ -199,7 +196,6 @@
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.3.1",
-    "mysql2": "^3.22.3",
     "prettier": "3.9.10",
     "tsx": "^4.20.4",
     "typescript": "^5.9.2"

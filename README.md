@@ -17,8 +17,9 @@ X-AI-field 是一个 AI 驱动的信息筛选系统：持续收集可信信息�
 -   Manual Model Evaluation
 -   In-depth Discovery 候选审核与公开分页 API
 -   Discovery CLI、Dashboard 异步提交、Worker 与 Scheduled CLI
+-   独立 Library PostgreSQL、Public/Admin API、内容管理与图片处理
 
-本仓库提供 Pipeline、后台与公开 API；首页 `/` 仍为启动占位页，不提供 Daily Brief / In-depth 读者展示页。
+本仓库提供 Pipeline、后台与公开 API；独立的 Xfield Next.js 项目负责 Home、Library、Daily Brief 和 In-depth 读者页面。Library 内容与资源路径由本仓维护，Xfield 通过 Public API 读取。首页 `/` 仍为启动占位页。
 
 ## Daily Brief
 
@@ -64,7 +65,7 @@ Discovery 独立消费已完成的 Daily 数据，不接入 Daily Job；技术�
 ## Tech Stack
 
 -   **Application:** Next.js + TypeScript
--   **DB:** PostgreSQL
+-   **DB:** 独立的 AI 与 Library PostgreSQL
 -   **ORM:** Drizzle ORM
 -   **AI:** OpenAI-compatible LLM providers, Structured Output, optional
     Web Search
@@ -125,7 +126,8 @@ Recovery 等操作入口统一见
 | [`02-workflow-overview.md`](docs/02-workflow-overview.md)     | 系统高层工作流与主要模块关系 |
 | [`03-ai-workflow-spec.md`](docs/03-ai-workflow-spec.md)       | Stage 1--4 AI Capability Semantic Contract |
 | [`04-technical-spec`](docs/04-technical-spec)           | 技术架构、模块边界与稳定技术决策 |
-| [`05-data-model/README.md`](docs/05-data-model/README.md)                   | Production / Review / Evaluation / Discovery 数据模型 |
+| [`05-data-model/README.md`](docs/05-data-model/README.md)                   | AI 与 Library 数据模型导航 |
+| [`library-spec.md`](docs/library-spec.md) | Library 业务、API、资源与编辑渲染契约 |
 | [`06-workflow-spec`](docs/06-workflow-spec) | Production Daily｜Discovery 流程 |
 | [`07-prompt-spec`](docs/07-prompt-spec)                 | Application ↔ LLM Prompt / Structured Output Contract |
 | [`08-source-list.md`](docs/08-source-list.md)                 | Source 配置 |

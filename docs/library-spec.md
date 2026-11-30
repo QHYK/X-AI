@@ -1,6 +1,6 @@
 # Library Spec
 
-状态：**目标设计已确认，分阶段实施中**。Task 05 数据层/导入、Task 06 Public/Admin API、Task 07A 公共样式、Task 07B 编辑渲染、Task 07C Contents 管理页面、Task 08B 历史资源复制及 Task 08C/08D 图片管理代码已完成。CDN 服务配置、生产写入权限、人工浏览器验收与读者适配尚未完成。更新日期：2026-11-28（Asia/Shanghai）。本文是 Library 业务、模型、API、首轮公共编辑器/渲染和 CSS 的唯一规范；涉及全 Admin 的认证以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为唯一规范。
+状态：**Library 数据、API、Admin 与 Xfield 读者端已投产**。历史数据和静态资源已迁移，Xfield 已使用独立 Next.js 仓库；旧 Node API、Manage 和 MySQL 已退役，历史迁移工具已清理。用户已完成人工浏览器验收，CDN HTTPS 已配置并验证。生产图片上传、非 root 运行身份及资源目录权限验收仍待完成。更新日期：2026-11-30（Asia/Shanghai）。本文是 Library 业务、模型、API、公共编辑器/渲染和 CSS 的唯一规范；涉及全 Admin 的认证以 [Admin & API §3](04-technical-spec/admin-api.md#3-鉴权与请求安全) 为唯一规范。
 
 ## 1. 范围、职责与证据
 
@@ -9,7 +9,7 @@
 - X-AI-field：Library 独立 Supabase 数据库、内容维护、受保护的 Admin、公开只读 HTTP API、资源 URL 组合。不把 Library 作品写入 Discovery Candidate，不增加审核/发布状态、LLM 调用、采集或 Pipeline 步骤。
 - Xfield：读者 Home/Library/详情的展示与交互；只请求公开 API，不直接连接任一数据库，不调用 Admin API。保持现有页面风格，不全站重写。
 - 静态服务：业务封面和作品 Icon 的文件通过独立资源目录/CDN 提供，数据库只保存路径。UI 属性图标、favicon 和 Source Logo 不因此逐条入库或强制迁移。
-- 旧 Manage、Node API、MySQL 在完成另行授权的切换/回滚验收前保留；本文不授权生产停服、修改安全组或批量改数据。
+- 旧 Manage、Node API 与 MySQL 已在迁移验收后退役；历史审查记录保留作追溯，不作为当前运行架构。
 
 ### 1.2 已核验事实与目标变化
 
@@ -17,12 +17,12 @@
 |---|---|
 | [IntroductionEditor](<../src/app/(admin)/review/in-depth/introduction-editor.tsx>) 是受控 textarea；有 draft/save/generate/冲突恢复，无公共工具栏/Markdown 预览 | 公共 MarkdownEditor 已按文本输入方式实现；旧编辑器及其生成/审核/CAS 逻辑不批量迁移 |
 | X-AI-field [package](../package.json) 已有 Task 06 的 Markdown/HTML/CSS 解析依赖，Task 07B 未增加 UI 框架或新依赖 | 继续以 §7.2 的统一安全政策实现预览与渲染；Xfield 需单独适配 |
-| Xfield [SafeMarkdown](../../Xfield/apps/web/components/safe-markdown.tsx) 使用 react-markdown + remark-gfm，skipHtml | 新建 Library 专用渲染 profile，不能直接打开整个站点的 HTML 支持 |
-| 旧 Manage [编辑器:492](../../Xfield/apps/manage/app/components/content-manager.tsx#L492) 以 contentEditable 输出 HTML；summary 是普通 textarea | why_recommend 目标为 Markdown + 受限 HTML；summary 仍纯文本 |
+| Xfield [SafeMarkdown](../../Xfield/components/safe-markdown.tsx) 使用 react-markdown + remark-gfm，skipHtml | Library 使用独立安全渲染政策，不直接打开整个站点的 HTML 支持 |
+| 旧 Manage 编辑器曾以 contentEditable 输出 HTML；summary 是普通 textarea（历史证据见 [架构审查](../../Xfield/docs/architecture-audit.md)） | why_recommend 目标为 Markdown + 受限 HTML；summary 仍纯文本；旧 Manage 源码已在 Task 10A/10B 移除 |
 | [Admin Layout](<../src/app/(admin)/layout.tsx>) 已检查 Session；[Proxy](../src/proxy.ts) 已覆盖 Library | 后续 Library Page/API 仍须在各数据入口独立鉴权 |
 | [DB](../src/db/index.ts) 已有独立 Library lazy pool/schema/config/Migration；原 [AI Drizzle config](../drizzle.config.ts) 未变 | 后续 Library API 按独立连接读取，不串用 AI 数据库 |
 
-历史证据：[Task 02A 审查](library-design-audit.md)、Xfield [架构审查](../../Xfield/docs/architecture-audit.md)、[生产审查](../../Xfield/docs/production-audit.md)。这些报告保持原样，不跟随设计改写，不作为最终规则来源。原审查于 2026-11-26 采样；Task 05D 又从旧生产 MySQL 以只读一致性事务核对了四张表，结果见 §10.3 与 [Operations](09-operations.md#library-接入计划与运行门禁)。
+历史证据：[Task 02A 审查](library-design-audit.md)、Xfield [架构审查](../../Xfield/docs/architecture-audit.md)、[生产审查](../../Xfield/docs/production-audit.md)。这些报告保持原样，不跟随设计改写，不作为最终规则来源。原审查于 2026-11-26 采样；Task 05D 又从旧生产 MySQL 以只读一致性事务核对了四张表，结果见 §10.3 与 [Operations](09-operations.md#library-运行与迁移)。
 
 此前离线解析两份互补历史 JSON 共54条，why_recommend 未发现 HTML；Task 01 的 SQL 采样发现生产 ID53 有 HTML（blockquote×1、span×4、strong×4，含16px字号、红/黄色文字、引用边框/间距）。Task 05D 的生产只读快照再次确认 ID53 有 HTML，原始日期为 2026-06-02；不能拿无 HTML 的历史 JSON 代替生产值。这不是新 renderer 已通过兼容验证。旧字符串的读写/转换必须包含这条验收样例。
 
@@ -52,7 +52,7 @@
 | `LIBRARY_DATABASE_URL` | Library runtime pg 连接，独立 Supabase project；缺值没有默认或 AI fallback |
 | `LIBRARY_DATABASE_SSL` | `true`/`false` 显式配置，缺值按 pg/连接 URL 的 TLS 配置；为 true 时启用证书校验，不默认复制 AI 当前 rejectUnauthorized:false。URL 的 sslmode 与显式选项不得互相冲突；目标证书链须实际验证 |
 | `LIBRARY_MIGRATION_DATABASE_URL` | 可选的独立 DDL 连接；缺值只允许使用已确认可执行 Migration 的 LIBRARY_DATABASE_URL，绝不使用 AI URL。需要专用 pooler/直连端点时配置它 |
-| `LIBRARY_ASSET_BASE_URL` | 业务静态资源 origin，生产 HTTPS（计划 cdn.xfield.club）；只允许 scheme+host/可选端口，不含凭据、子路径、query/fragment；未配置时需拼资源的 Library 响应明确503，不返回本机或 undefined 地址 |
+| `LIBRARY_ASSET_BASE_URL` | 业务静态资源 origin，生产使用 `https://cdn.xfield.club`；只允许 scheme+host/可选端口，不含凭据、子路径、query/fragment；未配置时需拼资源的 Library 响应明确503，不返回本机或 undefined 地址 |
 | `LIBRARY_ASSET_ROOT` | Admin 图片 API 写入使用的独立服务器文件根目录；本地配置已指向 `/var/www/xfield-assets`，生产启用前仍需配置和核验权限；不得回退到项目代码或部署目录 |
 
 变量不放入 NEXT_PUBLIC_*，不返回浏览器。Next 环境由框架加载；Library CLI/config 沿用已验证的 `shell > .env.local > .env` 顺序，不顺带改变旧 Drizzle config 的加载行为。TLS、pooler/DDL 支持、配额、Data API/RLS 权限仍是部署验收项，不以“Supabase”名称代替验证。
@@ -67,7 +67,7 @@
 | 目标连接 | DATABASE_URL | 本节 Library 配置 |
 | 数据库迁移 history | AI project 的 Drizzle 元数据 | Library project 自己的 Drizzle 元数据，不跨库共享 |
 
-禁止将主 config 扩为 `src/db/*.ts`、把 Library SQL 加进原0032、重写旧 AI SQL/journal/snapshot，或在 AI Pipeline 启动中顺便 migrate Library。操作入口的落地状态与执行门禁见 [Operations 的 Library 接入段](09-operations.md#library-接入计划与运行门禁)。
+禁止将主 config 扩为 `src/db/*.ts`、把 Library SQL 加进原0032、重写旧 AI SQL/journal/snapshot，或在 AI Pipeline 启动中顺便 migrate Library。操作入口见 [Operations 的 Library 运行段](09-operations.md#library-运行与迁移)。
 
 **Task 05C 验收状态**：用户已手动应用独立 `0000` Migration；实际 Library 项目与 AI 数据库端点和服务器不同，已应用 hash 与本地 SQL 一致。真实 PostgreSQL 测试通过数组、日期、identity、sequence、trigger、精选唯一性及 RLS；测试事务回滚后表为0行、正式 sequence 未变化。部署和备份验收见 §10.3。
 
@@ -176,7 +176,7 @@ UI至少覆盖既有数据中的 type：书籍、视频、文章、播客、网�
 
 cover_path/icon_path存单个`/`开头的静态路径，例如 `/covers/example.webp`、`/icons/notion/book_blue.svg`。允许真实Unicode文件名；拒绝协议相对`//`、scheme、凭据、反斜线、query/fragment、`.`/`..`目录、编码后等价的越根路径或控制字符。URL组合只在服务端进行，对路径段正确编码，不双重编码、不丢`/ai`或误加`/ai`到CDN。
 
-API输出`cover: string|null`与`icon: string`计算值，不返回数据库连接或要求浏览器拼CDN域名。cover_path=NULL时cover=NULL；icon_path=NULL时按下表选默认资源路径再拼URL。维护页可同时看到path和计算后的URL；上传能力留待 Task 08 后续阶段。
+API输出`cover: string|null`与`icon: string`计算值，不返回数据库连接或要求浏览器拼CDN域名。cover_path=NULL时cover=NULL；icon_path=NULL时按下表选默认资源路径再拼URL。维护页可同时看到path和计算后的URL，并使用已实现的图片管理接口处理新增资源。
 
 | type | 默认作品Icon路径（相对静态根） |
 |---|---|
@@ -188,11 +188,11 @@ API输出`cover: string|null`与`icon: string`计算值，不返回数据库连�
 | 播客 | /icons/notion/bookmark_gray.svg |
 | 其他/缺失 | /icons/notion/globe_blue.svg |
 
-显式icon_path优先，类型默认其次。旧24条标题Icon配置在迁移清单中按生产ID核准并固化为icon_path，不在新API中继续按标题猜。UI属性行图标仍为Xfield本地资源，非作品字段。
+显式icon_path优先，类型默认其次。旧24条标题Icon配置在迁移清单中按生产ID核准并固化为icon_path，不在新API中继续按标题猜。UI属性行图标由Xfield的CDN静态资源 helper 提供，非作品字段。
 
-新Library适配器以API字段为权威：明确cover=NULL就是无封面，列表用Icon，详情用已有默认装饰图；只在兼容仍未提供cover字段的旧接口时保留标题查图。这样管理端清空cover_path才会生效。该分支调整必须与Xfield适配一起验收，不能仅换环境变量却保留旧`cover ?? titleMap`逻辑。
+Xfield 以 API 字段为权威：明确 cover=NULL 就是无封面，列表用 Icon，详情用已有默认装饰图；不再按标题查图。管理端清空 cover_path 会直接体现在读者端。
 
-CDN资源未就绪不切读。默认详情WebP缺失问题需在后续实施中确认修正到已有JPG或补正确文件，不自动制造图片；坏图不能改变内容排序，不追加Source Logo新规则。作品Icon网络失败时可保留读者端已有本地类型Icon兜底，不能让失败的API图片遮住标题。
+读者端已切换至 CDN 资源；详情默认装饰图使用实际存在的 JPG。坏图不能改变内容排序，不追加 Source Logo 新规则。作品 Icon 网络失败时可使用已核验的 CDN 类型 Icon 或非图片占位兜底，不能让失败的 API 图片遮住标题；读者端不依赖项目内作品 Icon。
 
 **Task 08 图片管理**：Cover/Icon 共用图片上传组件和服务端处理逻辑，支持本地上传、输入远程 HTTP(S) URL 下载、引用既有相对路径。上传默认原文件名，下载默认 URL 文件名；无有效文件名时由用户填写，两者都可人工改名。按实际格式确定原图后缀并自动生成同主文件名的 WebP 后缀；提供查重按钮检查目标目录的原图及 WebP，保存时服务端再次检查并防并发覆盖。文件名须校验以防路径穿越；更换图片采用新文件名，不覆盖旧文件。
 
@@ -204,7 +204,9 @@ CDN资源未就绪不切读。默认详情WebP缺失问题需在后续实施中�
 
 **Task 08B 资源目录与复制结果（2026-11-28）**：独立持久化根目录确定为 `/var/www/xfield-assets/`，不设额外 Library 层级。旧 Xfield `apps/web/public/` 已完整复制到该根目录，包含 `covers/`、`icons/`、`home/`、`source-logos/` 及根部 favicon/logo 等文件；源、目标各187文件、75,599,072字节，逐文件相对路径和大小一致。此前 Cover/Icon 131文件的逐文件 SHA-256 也一致；扩展复制的其他文件按用户要求未做哈希检查。源文件与目标均保留，未压缩、转换、覆盖不同内容的同名文件或修改数据库。源/目标清单、Cover/Icon 哈希与验收记录保存在 Git 忽略的 `runtime/library-assets/task-08b-2026-11-28/`。54条数据库记录的51个封面、23个显式 Icon 与类型默认 Icon 共61个不同路径均在目标目录，且继续沿用旧路径；历史 ID45 的 GIF 保持原样。生产服务器 X-AI-field `.env.local` 尚未配置两个资源变量，本地 `.env.local` 已配置；本轮未改环境变量值。
 
-**后续服务器门禁**：新增图片的原图与 WebP 将同目录同主文件名保存；Nginx 为 `cdn.xfield.club` 配置静态 root、匹配的 HTTPS 证书，再核验 Cloudflare 代理和回源。启用上传前须核验应用的非 root 运行身份与目录最小写权限，Nginx 只读，并补齐生产环境变量。Task 08B 未修改 Nginx、证书、DNS、systemd 或部署流程；CDN 当前不可用不阻塞后续代码开发，但不能作为上线可访问性验收通过。
+**后续服务器门禁**：新增图片的原图与 WebP 将同目录同主文件名保存；启用上传前须核验应用的非 root 运行身份与目录最小写权限、Nginx 只读及生产环境变量。Task 08B 未修改 Nginx、证书、DNS、systemd 或部署流程；当时 CDN 不可用，未通过上线可访问性验收。
+
+**Task 09B/09C 状态补充**：用户确认 `cdn.xfield.club` 可访问图片；本地只读 HEAD 核验首页图、详情默认 JPG、作品 Icon、Source Logo、favicon 在 HTTP 下均返回 200 与对应图片 MIME。用户随后确认当前尚无 CDN HTTPS 证书，读者代码仍使用已确定的 HTTPS origin；本轮不改服务器配置，部署前必须完成证书和浏览器图片验收。Cloudflare 回源/缓存、生产环境变量与图片写入权限未在本轮复核；Task 08A/08B 的不可用记录是当时的历史状态。
 
 **Task 08 图片处理参数（已实施）**：依据读者端封面列表190px、首页最高320px、详情图最高320px与 Icon 最大58px，新增封面 WebP 最长边2048px、质量80，栅格 Icon WebP 最长边256px并优先无损；均不放大、保留透明背景及比例，原图字节和分辨率不变。新增输入支持 JPEG/PNG/WebP；历史 SVG Icon 和 GIF 保持原样引用。原图已是 WebP 时校验后可复用单文件，不生成同名第二份。远程下载对每次 DNS/连接及跳转目标校验公网地址，限制重定向、时长、字节数和解码像素；不信任 URL 后缀或 Content-Type 代替实际解码。具体限值与实现状态见下段。
 
@@ -520,7 +522,7 @@ Library接入必须同时具备：Proxy matcher覆盖`/library/:path*`、Admin L
 
 ## 9. 数据、资源与上线顺序
 
-本节是迁移原则；实际命令与运行门禁见 [Operations](09-operations.md#library-接入计划与运行门禁)。正式导入仍需经批准的 dry-run 与源数据 hash 核对。原始数据、DDL、恢复 SQL、SHA-256、report 和 plan 必须保留；旧 MySQL 只读且 Library 目标为空库时，完整备份恢复演练可延至旧 MySQL 退役前。后续切换仍需停写/回滚窗口，禁止无期限双写。
+本节记录已完成的历史迁移原则与验收依据；当前可执行的操作入口见 [Operations](09-operations.md#library-运行与迁移)。正式导入曾经核对 dry-run 与源数据 hash；原始数据、DDL、恢复 SQL、SHA-256、report 和 plan 保留在 Git 忽略目录。用户已明确免除旧 MySQL 退役前的备份恢复演练；历史导入工具已删除，不再作为日常运行能力。
 
 1. 从核准MySQL原始字段、DATE与三关系读取，保留ID/NULL/空串/评分/标签；三关系按§3.2验证后构成数组。正式导入须经 dry-run 确认，不拿API的偏移日期当迁移源。
 2. 所有导入why_recommend保留原始字符串，format显式legacy_html；不批量HTML→Markdown、不重新生成摘要/推荐理由。分配首页精选顺序与created/updated初始化必须记录来源/真实导入时间。
@@ -529,11 +531,19 @@ Library接入必须同时具备：Proxy matcher覆盖`/library/:path*`、Admin L
 5. 先部署Xfield双格式renderer和新API字段适配，保持旧API可读；再启用新Library API/Admin和新格式写入。协调日期修正、首页查询与cover显式NULL语义，不只换baseURL。
 6. 验收读写、作品数、旧详情URL、顺序、筛选、富文本、资源及错误状态；确认全部消费者切换和恢复窗口后，另行批准旧Manage/Node API/MySQL退役。生产公网3306/Manage风险另由负责人处理，不夹带本轮自动修复。
 
+**Task 09A 读者端代码审查**：当前 Home、`/library`、`/library/[id]` 经 Web `lib/api.ts` 和独立 Node API 读取 MySQL；旧 Manage 有另一条直连 MySQL 写入链路。读者端已使用 `X_AI_API_BASE_URL` 的服务端公开 API 模式读取 Daily Brief/In-depth；Library 可沿用该模式与现有 `/ai` 代理。切换时以 Public DTO 的 `cover`、`icon` 和 `featured_order` 为权威：`homepage=true` 取精选并保序，空精选才另取普通列表前三条；显式 `cover=null` 不再按标题补图。旧详情默认 `/home/detail-cover.webp` 在已复制资源中不存在，实际有 `.jpg`。旧详情的正则 HTML/CSS 净化须替换为与 X-AI-field 同源的解析/白名单和双格式 renderer，跨仓通过同一份政策源码及相同用例核对。作品资源直接使用 API 完整 URL；首页装饰图、详情属性 Icon、Daily Brief source-logo 等项目内资源需独立改为 CDN 路径，favicon/站点品牌资源可按 metadata 使用方式保留。Xfield 业务代码与旧服务本轮均未修改。
+
+**Task 09B/09C 代码实施状态**：Xfield Home、Library 列表和详情已改用 `X_AI_API_BASE_URL` 的服务端 Library Public API，保持动态/no-store；首页使用 `homepage=true` 的 API 顺序，成功返回空精选才另取普通列表前三条，失败不触发兜底。读者端保留原 URL、筛选与排版；显式 NULL 封面不按标题补图，作品 Icon/封面使用 API 完整 URL。Xfield 逐字节复制本仓 `src/lib/library-format.ts` 并移植安全 renderer；跨仓源码及相同安全用例已通过本地测试，后续改政策需同步复制与复测。首页图、详情属性 Icon、Source Logo 和文件 favicon 使用统一 CDN helper；详情默认图改为已存在的 JPG。旧 Manage 已由用户停写，旧 Node API、Manage、MySQL、标题映射和项目内静态文件保留至 Task 10；本轮未部署或修改历史业务数据。真实 Public API 只读核对54行、精选15→3→2、ID53日期、NULL封面和ID45 GIF；实际读者页对接本地 API 只读通过。浏览器视觉、HTTPS 资源及正式切换仍待验收。
+
+**Task 10A/10B 仓库实施状态**：用户确认 Task 09 读者端人工浏览器验收通过后，Xfield 已将 Next.js Web 提升到仓库根目录，移除旧 Node API、Manage、MySQL/fixtures/标题封面映射及项目内内容图片副本；`cover-system/`、`prompt-generator/`、其输入 JSON 和历史审查文档保留。根目录依赖安装、类型检查、lint、build、Library/富文本/Daily Brief/In-depth 回归及本地 dev/start 已通过。仓库 PM2 与 Nginx 样本已调整，服务器服务和 MySQL 数据库尚未变更；生产部署与退役仍属 Task 10C 及后续操作。
+
+**当前状态（2026-11-30）**：Xfield 读者端与 CDN 已正式运行，旧 Node API/Manage 已从 PM2 删除，旧 `xfield` MySQL 库及专用账号在最终 SQL 备份后删除，MySQL 服务已停止并禁用。上面的 Task 09/10A 记录是各阶段当时状态，不表示当前仍有旧运行依赖。备份位置和仍支持的命令见 [Operations](09-operations.md#library-运行与迁移)。
+
 ## 10. 实施范围、验收与待验证
 
 ### 10.1 最小实施范围
 
-独立Library模型/连接/Migration和内容CRUD；一个Contents管理页、LIBRARY导航与必要鉴权；公共MarkdownEditor/Library renderer及安全契约；公共tokens/Header原值提取；Xfield最小DTO/资源/双格式/日期/首页适配。无采集、LLM、Pipeline、评论、收藏、登录用户、搜索平台、上传服务、复杂分类/分页、整个Admin重构或批量换编辑器。
+已实施独立 Library 模型/连接/Migration、内容 CRUD 与图片 API；Contents 管理页、LIBRARY 导航与鉴权；公共 MarkdownEditor/Library renderer 与安全契约；公共 tokens/Header；Xfield DTO、资源、双格式、日期与首页适配。Library 不增加采集、LLM、Pipeline、评论、收藏、登录用户、搜索平台、复杂分类/分页、整个 Admin 重构或批量更换编辑器。
 
 ### 10.2 验收标准
 
@@ -546,15 +556,15 @@ Library接入必须同时具备：Proxy matcher覆盖`/library/:path*`、Admin L
 | 认证 | 全Admin页面、RSC导航/直接数据入口、所有Admin API均拒未登录；写Origin拒跨站；补Layout检查但Page/handler仍校验；匿名Public仍可读 |
 | 编辑渲染 | 同一政策的预览/读者、旧HTML和实体/嵌套/换行、高亮和字号、Markdown常用功能、选区/撤销、源文保存往返、非法标签/CSS/URL不执行且不静默损失 |
 | CSS/UI | 六个Review Header视觉不变；375px与760/800px临界/桌面；色板/长链接/代码/表格不使整页横向滚动；失败保留草稿 |
-| 资源/切换 | CDN HTTPS/哈希/Content-Type、Icon覆盖→类型默认、封面空值/默认图、旧数字URL、15/3/2顺序、无精选兜底、无/ai/ai或本机浏览器URL |
+| 资源/切换 | CDN HTTPS/哈希/Content-Type、Icon覆盖→类型默认、封面空值/默认图、旧数字URL、15/3/2顺序、精选成功为空时普通列表前三条兜底、无/ai/ai或本机浏览器URL |
 
 实现后按修改边界运行typecheck/lint/build与focused tests；数据库约束测试原则上仅用独立测试库，不能让加载.env的诊断脚本随意写生产。Task 05C 经用户明确指定，在尚为空表的未来正式 Library 项目中执行了事务回滚测试并核对最终空表和 sequence。测试命令/上线操作的正式入口仍由 [Operations](09-operations.md) 维护。
 
 ### 10.3 尚需实际验证的事项
 
-- 用户已在独立 Library Supabase Project 手动应用 Migration 并导入54条历史记录。Task 05C 已核验实际连接、迁移 hash 和真实约束。Task 05D 的旧 MySQL 只读快照含三表121/83/135条关系，dry-run 无数据/约束冲突；导入提交报告记录54行、ID 1–54、identity sequence 下一值55，源 hash 与原 plan 一致。原值、日期、精选顺序、51个封面和23个显式Icon的逐字段验收见迁移运行报告；项目配额、备份在隔离 MySQL 的恢复实测及后续 CDN 权限仍待验收。恢复演练须在旧 MySQL 退役前完成。
-- Task 07B复用现有解析依赖，Node/Next构建、同源CSS/URL净化、编辑选区与桌面/440px浏览器预览已验证；真实历史ID53视觉往返、更多设备上的撤销/重做和Xfield跨仓fixture仍待验证。
+- 用户已在独立 Library Supabase Project 手动应用 Migration 并导入54条历史记录。Task 05C 已核验实际连接、迁移 hash 和真实约束。Task 05D 的旧 MySQL 只读快照含三表121/83/135条关系，dry-run 无数据/约束冲突；导入提交报告记录54行、ID 1–54、identity sequence 下一值55，源 hash 与原 plan 一致。原值、日期、精选顺序、51个封面和23个显式Icon的逐字段验收见迁移运行报告；用户免除了旧 MySQL 退役前的恢复演练，最终 SQL 备份已单独保存。项目配额与生产图片写入权限仍待验收。
+- Task 07B复用现有解析依赖，Node/Next构建、同源CSS/URL净化、编辑选区与桌面/440px浏览器预览已验证；Task 09B/09C 已通过 Xfield 与本仓的政策源码逐字节及同例 AST 对比。真实历史 ID53 的跨站浏览器视觉往返、更多设备上的撤销/重做仍待验证。
 - converter对ID53及其他保留格式的浏览器保真；无法保真不能切格式，不是允许丢失内容。
-- CDN证书/目录、作品Icon与素材权利、旧服务停写/回滚/退役窗口。Task 05D 已确认 ID 1/10/23 缺失封面和 ID 23 不确定 Icon 保留 NULL；不再以这四个空值阻塞导入。
+- 生产图片上传、非 root 运行身份及资源目录权限；作品 Icon 与素材权利。CDN HTTPS 和旧服务退役已完成。Task 05D 已确认 ID 1/10/23 缺失封面和 ID 23 不确定 Icon 保留 NULL。
 
 数组比较和format字段已确认，不再列为未决。其他新发现若影响旧数据语义，先报告并留在实施门禁，不顺手改历史值。

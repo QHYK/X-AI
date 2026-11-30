@@ -14,7 +14,7 @@ Data Layer → Processing Layer → Presentation Layer
 
 应用保持 Next.js + PostgreSQL 架构，不引入外部消息队列或 Workflow Engine。AI Web 与 Discovery Worker 是独立进程，共享 AI 代码和数据库；Discovery 使用数据库持久化任务，不是进程内后台 Promise。Daily 与 Discovery 是独立任务。Daily 执行规则见 `../06-workflow-spec/daily.md`，Discovery 执行规则见 `../06-workflow-spec/discovery.md`，其技术实现边界见 `discovery.md`。
 
-Library 的目标接入使用独立 Supabase project，业务与既有 AI 数据域隔离，尚未实施。两仓职责、模型/API、公共编辑渲染和迁移原则只在 [Library Spec](../library-spec.md) 定义；不将其内容写入 Discovery 或现有 AI Schema。
+Library 已使用独立 Supabase PostgreSQL project，业务与既有 AI 数据域隔离。X-AI-field 提供 Library Admin 与 Public API，Xfield 作为独立 Next.js 读者端消费公开 API；业务模型、编辑渲染与资源契约见 [Library Spec](../library-spec.md)。Library 不写入 Discovery 或现有 AI Schema。
 
 ### 1.1 Data Layer
 
@@ -129,7 +129,7 @@ Application Input
 
 Session Advisory Lock 必须使用直连或 Session Pooling。执行者和 Read More 生成者占用的锁连接也是连接预算的一部分；数据库实际额度、Pooler 模式和网络超时需在部署环境核验，代码默认值不是服务器容量保证。具体锁生命周期见 [Discovery](discovery.md)，部署与配置入口见 [Operations](../09-operations.md)。
 
-Library 的双延迟池、独立环境/Schema/Drizzle config/SQL/meta/history 与失败隔离属于 [Library 连接与 Migration 契约](../library-spec.md#2-双数据库与-migration-隔离)（待实施）。原 AI getter、Worker/CLI 与主库 Migration 不因此改变；禁止 Library 配置缺失时回退到 AI 数据库。
+Library 的双延迟池、独立环境/Schema/Drizzle config/SQL/meta/history 与失败隔离已实现，契约见 [Library 连接与 Migration](../library-spec.md#2-双数据库与-migration-隔离)。原 AI getter、Worker/CLI 与主库 Migration 保持独立；Library 配置缺失时不回退到 AI 数据库。
 
 ## 7. API 与数据发布边界
 
