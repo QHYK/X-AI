@@ -99,6 +99,7 @@ try {
     '/dashboard',
     '/dashboard/analytics',
     '/dashboard/metrics',
+    '/search',
     '/review/events',
     '/review/long-form',
     '/review/in-depth',
@@ -246,6 +247,7 @@ try {
   );
   assert.equal(config.matcher.includes('/api/admin/:path*'), true);
   assert.equal(config.matcher.includes('/library/:path*'), true);
+  assert.equal(config.matcher.includes('/search'), true);
   assert.equal(config.matcher.includes('/api/brief/:path*'), false);
   for (const publicPath of [
     'src/app/page.tsx',
@@ -277,6 +279,7 @@ try {
     ['/ai/review/models', '../api/admin/evaluation', '/ai/api/admin/evaluation'],
     ['/ai/login', './api/auth/login', '/ai/api/auth/login'],
     ['/ai/dashboard/metrics', '../api/auth/logout', '/ai/api/auth/logout'],
+    ['/ai/search', './api/admin/search', '/ai/api/admin/search'],
   ];
   for (const [page, relative, expected] of browserPaths) {
     assert.equal(new URL(relative, `${origin}${page}`).pathname, expected);

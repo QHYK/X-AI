@@ -1,0 +1,94 @@
+.form {
+  margin-bottom: 24px;
+  display: grid;
+  gap: 8px;
+}
+.controls {
+  display: flex;
+  gap: 10px;
+}
+.controls input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--admin-border-control);
+  border-radius: var(--admin-radius-control);
+  padding: 9px 12px;
+  font: inherit;
+}
+.form button,
+.pagination button {
+  border: 1px solid var(--admin-border-control);
+  border-radius: var(--admin-radius-control);
+  padding: 9px 12px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.form button:hover:not(:disabled),
+.pagination button:hover:not(:disabled) {
+  background: var(--admin-bg-subtle);
+}
+.form button:disabled,
+.pagination button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.error {
+  color: var(--admin-danger);
+}
+.tableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-card);
+  background: var(--admin-bg-surface);
+}
+.table {
+  width: 100%;
+  min-width: 1250px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.table th,
+.table td {
+  padding: 14px;
+  border-bottom: 1px solid var(--admin-border-subtle);
+  vertical-align: top;
+}
+.table th {
+  color: var(--admin-text-muted);
+  font-size: 0.85rem;
+}
+.table td {
+  overflow-wrap: anywhere;
+}
+.table :is(th, td):nth-child(1),
+.table :is(th, td):nth-child(3),
+.table :is(th, td):nth-child(6) {
+  width: 1%;
+  white-space: nowrap;
+}
+.table :is(th, td):nth-child(4) {
+  min-width: 280px;
+  width: 32%;
+}
+.sourceName {
+  min-width: 120px;
+  max-width: 180px;
+  overflow-wrap: anywhere;
+}
+.summary {
+  white-space: pre-wrap;
+  min-width: 360px;
+}
+.noWrap {
+  white-space: nowrap;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 18px;
+}

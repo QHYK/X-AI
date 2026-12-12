@@ -508,6 +508,7 @@ npm run test:discovery-presentation
 ```bash
 npm run test:admin-auth
 npm run test:admin-navigation
+npm run test:content-search
 npm run test:newsletter-parser
 npm run test:newsletter-parser-ui
 npm run test:memories

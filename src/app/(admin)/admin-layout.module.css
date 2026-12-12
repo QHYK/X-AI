@@ -136,6 +136,11 @@
   margin-inline: auto;
 }
 
+.contentPage {
+  min-width: 0;
+  padding: var(--admin-page-padding);
+}
+
 /* Shared content header; page-specific actions and cards stay local. */
 .contentHeader {
   display: flex;

@@ -21,6 +21,7 @@ export const config = {
   matcher: [
     '/login',
     '/dashboard/:path*',
+    '/search',
     '/review/:path*',
     '/prompts/:path*',
     '/memories/:path*',

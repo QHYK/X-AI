@@ -247,6 +247,12 @@ Administration 下 `/content-discovery`提供独立 D5 表单、运行状态、�
 
 `GET ?id=UUID` 增加 executionState、endReason、candidates、input；`GET ?history=standalone&offset=0` 每页最多 20 条独立记录，按创建时间与 ID 倒序，不依赖业务日期。均为管理端只读查询，无模型调用。
 
+### Content Search
+
+Administration 下的 `/search` 检索全部历史 `processed_contents` 的 `title_zh`、`summary_zh`，不受日期、routing、category、ranking 或发布关系限制；关联 `raw_articles` 与 `sources` 获取原文 URL 和 Source Name。同时检索 `events` 的 `title_zh`、`summary_zh`，仅返回 `publication_status='published'` 的最终 Event，以 `event_date` 作为结果日期，Source Name 和 URL 为空。首次进入不查询，空关键词不搜索。
+
+`GET /api/admin/search?q=keyword&page=1` 独立验证 Admin Session，未认证返回 401；关键词 trim 后须为 1–200 字符，page 须为正整数，非法参数返回 400。以参数化 PostgreSQL ILIKE 字面匹配；命中的 published Event 优先，通过 `events.event_review_item_id → event_review_items.event_group_id → event_group_items.processed_content_id` 排除它的成员文章，未命中、draft 或 archived Event 不参与排除。统一结果在数据库中先去重，再按归属日期 DESC、创建时间 DESC、type ASC、id DESC 排序和计数；服务端固定每页 30 条。Item 增加 `type`、`source_name`；页面显示 Type / Source Name / Daily Date / Title / Summary / URL。响应包含 `items` 和 `pagination`（`page`、`pageSize`、`total`、`totalPages`），no-store；查询失败记录服务端错误并返回 500。此范围仅供 Admin 使用，不构成公开内容搜索契约。
+
 
 ## 8. Library 接入（API 已实施）
 

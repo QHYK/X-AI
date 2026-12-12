@@ -23,6 +23,7 @@ export const adminNavigation: readonly AdminNavigationGroup[] = [
   {
     label: 'Administration',
     items: [
+      { label: 'Content Search', href: '/search' },
       { label: 'Prompt Management', href: '/prompts' },
       { label: 'Content Discovery', href: '/content-discovery' },
       { label: 'Memory', href: '/memories' },

@@ -4,7 +4,8 @@ import path from 'node:path';
 import { adminNavigation, getActiveAdminHref } from '../src/app/admin-navigation.js';
 
 const items = adminNavigation.flatMap((group) => group.items);
-assert.equal(items.length, 14);
+assert.equal(items.length, 15);
+assert.ok(items.some((item) => item.href === '/search'));
 assert.ok(items.some((item) => item.href === '/content-discovery'));
 assert.deepEqual(adminNavigation.find((group) => group.label === 'Library')?.items, [
   { label: 'Contents', href: '/library/contents' },
