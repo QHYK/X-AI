@@ -25,6 +25,10 @@ import {
   safelyStartPipelineRun,
 } from '../src/processing/pipeline-run-log.js';
 import { loadPipelineEnvironment } from '../src/lib/pipeline-env.js';
+import {
+  completeXkcdSource,
+  type XkcdCompletionSummary,
+} from '../src/processing/xkcd-completion.js';
 
 loadPipelineEnvironment();
 const inheritedRunPointer = process.env.DAILY_STAGE_RUN_POINTER;
@@ -104,6 +108,14 @@ async function main() {
       startedAt,
     });
     await safelyRecordPipelineRuntime(pool, pipelineRunId, runDir);
+    let xkcd: XkcdCompletionSummary;
+    try {
+      xkcd = await completeXkcdSource(pool, scope, fetch, options.sourceNames);
+    } catch (error) {
+      console.error('[content completion] xkcd source metadata failed:', error);
+      xkcd = { attempted: 0, updated: 0, failed: 1, skipped: 0 };
+    }
+    console.log(`[content completion] xkcd: ${JSON.stringify(xkcd)}`);
     const summary = await completeRawArticleContent(pool, options, (metrics) => {
       applyMetrics(artifact, metrics);
     });
@@ -126,7 +138,7 @@ async function main() {
     await writeContentCompletionRuntime(runDir, artifact);
     await safelyFinishPipelineRun(pool, pipelineRunId, {
       status,
-      metrics: contentCompletionPipelineMetrics(artifact),
+      metrics: { ...contentCompletionPipelineMetrics(artifact), xkcd },
       errorSummary: artifact.error,
     });
 

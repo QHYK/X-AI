@@ -40,6 +40,8 @@
     "process:stage2": "tsx scripts/process-stage2.ts",
     "process:stage3": "tsx scripts/process-stage3.ts",
     "process:stage4": "tsx scripts/process-stage4.ts",
+    "postprocess:xkcd": "tsx scripts/postprocess-xkcd.ts",
+    "test:xkcd-enrichment": "tsx scripts/test-xkcd-enrichment.ts",
     "eval:stage1": "tsx scripts/run-model-evaluation.ts --stage=stage1",
     "eval:stage2": "tsx scripts/run-model-evaluation.ts --stage=stage2",
     "eval:stage3:event": "tsx scripts/run-model-evaluation.ts --stage=stage3_event",

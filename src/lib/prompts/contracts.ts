@@ -12,6 +12,7 @@ export const PROMPT_CONTRACTS = {
   'daily.stage4.external_context_decision': {},
   'daily.stage4.event_dedup': {},
   'daily.stage4.event_enrichment': { variants: ['without_search', 'with_search'] },
+  'daily.postprocess.xkcd_enrichment': {},
   'discovery.d2.topic_selection': {},
   'discovery.d3.topic_discovery': {},
   'discovery.d4.direct_verification': {},

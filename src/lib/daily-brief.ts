@@ -68,6 +68,10 @@ export type BriefInspirationItem = Omit<
   'rank' | 'has_full_content' | 'contentLength'
 > & {
   image_url: string | null;
+  title_text?: string | null;
+  title_text_zh?: string | null;
+  explain_xkcd_url?: string | null;
+  explain_xkcd_license?: string | null;
 };
 
 export type DailyBriefResponse = {
@@ -132,6 +136,7 @@ type ContentRow = {
 
 type InspirationRow = Omit<ContentRow, 'rank' | 'category' | 'hasFullContent' | 'contentLength'> & {
   image_url: string | null;
+  xkcd_metadata: Record<string, unknown> | null;
 };
 
 /**
@@ -418,6 +423,7 @@ async function loadInspirationItems(
         s.name as source,
         ra.url,
         ra.image_url,
+        case when s.name='xkcd' then ra.metadata->'xkcd' else null end as xkcd_metadata,
         ra.published_at,
         pc.created_at
       from processed_contents pc
@@ -430,18 +436,38 @@ async function loadInspirationItems(
     [range.date],
   );
 
-  return result.rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    title_zh: row.title_zh,
-    summary: row.summary,
-    summary_zh: row.summary_zh,
-    source: row.source,
-    url: row.url,
-    image_url: row.image_url,
-    published_at: toIsoString(row.published_at),
-    created_at: toIsoString(row.created_at) ?? '',
-  }));
+  return result.rows.map((row) => {
+    const xkcd = row.xkcd_metadata;
+    const enrichment =
+      xkcd?.enrichment && typeof xkcd.enrichment === 'object'
+        ? (xkcd.enrichment as Record<string, unknown>)
+        : null;
+    return {
+      id: row.id,
+      title: row.title,
+      title_zh: row.title_zh,
+      summary: row.summary,
+      summary_zh: row.summary_zh,
+      source: row.source,
+      url: row.url,
+      image_url: row.image_url,
+      published_at: toIsoString(row.published_at),
+      created_at: toIsoString(row.created_at) ?? '',
+      ...(row.source === 'xkcd'
+        ? {
+            title_text: typeof xkcd?.title_text === 'string' ? xkcd.title_text : null,
+            title_text_zh:
+              typeof enrichment?.title_text_zh === 'string' ? enrichment.title_text_zh : null,
+            explain_xkcd_url:
+              typeof enrichment?.reference_url === 'string' ? enrichment.reference_url : null,
+            explain_xkcd_license:
+              typeof enrichment?.reference_license === 'string'
+                ? enrichment.reference_license
+                : null,
+          }
+        : {}),
+    };
+  });
 }
 
 function createEmptyDigests(): Record<string, BriefDigestItem[]> {

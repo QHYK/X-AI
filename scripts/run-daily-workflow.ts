@@ -26,6 +26,7 @@ const STEPS = [
   'process:stage2',
   'process:stage3',
   'process:stage4',
+  'postprocess:xkcd',
 ] as const;
 
 type StepName = (typeof STEPS)[number] & DailyStageName;
@@ -51,6 +52,7 @@ type DailyRun = {
   stage2_run: string | null;
   stage3_run: string | null;
   stage4_run: string | null;
+  xkcd_postprocess_run: string | null;
   started_at: string;
   finished_at: string | null;
   status: StepStatus;
@@ -95,6 +97,7 @@ async function main() {
     stage2_run: null,
     stage3_run: null,
     stage4_run: null,
+    xkcd_postprocess_run: null,
     started_at: startedAt.toISOString(),
     finished_at: null,
     status: 'running',
@@ -183,8 +186,10 @@ async function main() {
     step.finished_at = stepFinishedAt.toISOString();
     step.duration_ms = stepFinishedAt.getTime() - stepStartedAt.getTime();
     step.exit_code = exitCode;
-    step.status =
-      exitCode !== 0
+    const xkcdPartial = name === 'postprocess:xkcd' && exitCode !== 0;
+    step.status = xkcdPartial
+      ? 'partial'
+      : exitCode !== 0
         ? 'failed'
         : name === 'collect:rss' && run.collection?.status === 'partial'
           ? 'partial'
@@ -192,7 +197,7 @@ async function main() {
 
     console.log(`[daily] ${name} ${step.status} (exit ${exitCode}, ${step.duration_ms} ms)`);
 
-    if (exitCode !== 0) {
+    if (exitCode !== 0 && !xkcdPartial) {
       finishRun(run, startedAt, stepFinishedAt, 'failed', name);
       await writeRun(runPath, run);
       if (logPool)
@@ -219,7 +224,10 @@ async function main() {
   }
 
   const finishedAt = new Date();
-  const status = run.collection?.status === 'partial' ? 'partial' : 'success';
+  const status =
+    run.collection?.status === 'partial' || run.steps.some((step) => step.status === 'partial')
+      ? 'partial'
+      : 'success';
   finishRun(run, startedAt, finishedAt, status, null);
   await writeRun(runPath, run);
   if (logPool)
@@ -283,6 +291,8 @@ function getRunPointerPath(runDir: string, name: StepName): string | null {
       return join(runDir, 'stage3-run.txt');
     case 'process:stage4':
       return join(runDir, 'stage4-run.txt');
+    case 'postprocess:xkcd':
+      return join(runDir, 'xkcd-postprocess-run.txt');
     default:
       return null;
   }
@@ -311,6 +321,9 @@ function setStageRun(run: DailyRun, name: StepName, runDir: string): void {
       break;
     case 'process:stage4':
       run.stage4_run = runDir;
+      break;
+    case 'postprocess:xkcd':
+      run.xkcd_postprocess_run = runDir;
       break;
   }
 }

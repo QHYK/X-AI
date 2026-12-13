@@ -9,6 +9,7 @@ export const PIPELINE_STEPS = [
   'stage2',
   'stage3',
   'stage4',
+  'xkcd_postprocess',
 ] as const;
 export type PipelineStep = (typeof PIPELINE_STEPS)[number];
 export type PipelineRunStatus = 'running' | 'success' | 'partial' | 'failed';
