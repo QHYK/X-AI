@@ -33,6 +33,8 @@ Stage 3 — Channel Ranking
     ↓
 Stage 4 — Selected Event Enrichment
     ↓
+Post-processing — xkcd Inspiration Enrichment
+    ↓
 Publish-ready data
 ```
 
@@ -253,6 +255,8 @@ Content Completion 只解决：
 > 当前 Raw Article 是否有足够正文供 Stage 1 理解？
 
 它不负责内容价值判断，也不调用 LLM。
+
+xkcd 是独立的来源元数据例外：同一步骤按本次 published scope 调用官方漫画 JSON，补充图片、Title Text、transcript 和原始发布日期；失败保留 RSS 内容，可从已有 HTML 的 `img.title` 降级。xkcd 不进入 Firecrawl 正文 Pool，也不消耗其配额。
 
 ```text
 raw_articles
@@ -852,6 +856,12 @@ Daily Brief 对同一 `daily_date` 只读取一个一致的 Stage 4 generation s
 ---
 
 ## 11. Idempotency
+
+### xkcd Post-processing
+
+Stage4 后，独立步骤只查询当前 `daily_date` 的 `routing='inspiration'` 且 Source 为 xkcd 的记录。当日无候选立即跳过网络和 LLM。逐篇读取官方 Title Text 与图片，可选实时提取 Explain xkcd 的 Explanation 正文；Wiki 缺失不阻止图片解析。通过结构化校验后，单篇事务同时写入双语解析和 Raw metadata。成功标记使普通重跑复用已生成内容；单篇失败保留旧 Summary，并记录为 `partial`，不撤销已经发布的 Events。
+
+执行与 Prompt 导入入口见 [Operations](../09-operations.md)；模型输出约束见 [Daily Prompt](../07-prompt-spec/daily.md)。
 
 Daily Workflow 必须能够安全重复执行。
 

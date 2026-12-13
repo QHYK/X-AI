@@ -112,6 +112,8 @@ Newsletter 使用 `metadata.newsletter` 保存 `gmail_message_id`、`unit_id`、
 
 `raw_articles.metadata.put_back_preparation` 保存小型、经 Schema 校验的恢复准备结果（dailyDate、fields、ignoreType），不是新的 Pipeline 状态；独立于最终恢复事务提交，最终写入失败时可复用已付费生成结果。成功恢复保留该来源记录。准备缓存本身保存失败时返回生成字段并明确报错，不声称已经恢复；不保存重复正文。
 
+`raw_articles.metadata.xkcd` 保存 `num`、原始 `title_text`、可用 `transcript`、`published_date`，及成功后 `enrichment`（`status`、`title_text_zh`、实际使用的 `reference_url` / `reference_license`、Prompt Version、Provider、Model、Response ID）。英文和中文最终解析写入对应 `processed_contents.summary` / `summary_zh`，不复制到 metadata。
+
 #### stage1_status
 建议值：
 ```text
@@ -399,7 +401,7 @@ runtime artifact 或原始模型输出。
 | `created_at` | timestamptz | NOT NULL；默认 now() |
 | `updated_at` | timestamptz | NOT NULL；默认 now() |
 
-- `step`（应用取值，无数据库 CHECK）: `daily`、`content_completion`、`exact_duplicate_filter`、`stage1` 至 `stage4`。
+- `step`（应用取值，无数据库 CHECK）: `daily`、`content_completion`、`exact_duplicate_filter`、`stage1` 至 `stage4`、`xkcd_postprocess`。
 - `status`（应用取值，无数据库 CHECK）: `running`、`success`、`partial`、`failed`；Stage 4 的 `partial` 与其 business table
   `stage4_runs.status` 保持同一 canonical 值。
 - `trigger_source`（应用取值，无数据库 CHECK）: `daily_orchestrator`、`standalone`、`dashboard`。

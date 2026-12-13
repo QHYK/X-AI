@@ -45,7 +45,7 @@ flowchart TD
     C["[Code] Collection"]
     R["[Data] Raw Articles"]
     RD["[Code] Exact Raw Duplicate Filter"]
-    CC["[Code] Content Completion"]
+    CC["[Code] Content Completion<br/>含 xkcd 官方元数据补充"]
     S1["[AI] Stage 1<br/>Understanding & Selection & Routing"]
 
     S1 -->|Event| EC["[Data] Event Candidates"]
@@ -67,6 +67,7 @@ flowchart TD
     DR["[AI] Stage 3<br/>Digest Ranking"]
     LR["[AI] Stage 3<br/>Long-form Ranking"]
     PDB["[DB] processed_contents"]
+    XK["[AI] Post-processing<br/>xkcd Comic Explanation"]
 
     API["[Code] Daily Brief API"]
     UI["[UI] X-field Daily Brief"]
@@ -82,6 +83,9 @@ flowchart TD
     CONS --> SE --> DR --> PDB
     L --> LR --> PDB
     I --> PDB
+    PDB -->|仅当日 xkcd Inspiration| XK
+    S4 -. "完成后执行" .-> XK
+    XK -->|解析结果写回| PDB
 
     EDB --> API
     PDB --> API
@@ -98,7 +102,7 @@ flowchart TD
 - `[Tool]`：按需调用的外部工具
 - `[UI]`：用户界面
 
-这张图只表达主要数据流。具体 dedup、enrichment、Review Snapshot、ranking persistence、retry 和 lineage 等执行规则见 `06-workflow-spec/daily.md`。
+实线表达主要数据流；Stage 4 到 xkcd Post-processing 的虚线只表达执行顺序，不表示 Event 内容进入漫画解析。其他 Inspiration（如 NASA）由原有数据路径进入 Daily Brief，不经过该 AI 解析步骤。具体 dedup、enrichment、Review Snapshot、ranking persistence、retry 和 lineage 等执行规则见 `06-workflow-spec/daily.md`。
 
 ---
 
@@ -112,6 +116,8 @@ flowchart TD
 | Stage 4 | Selected Events：生成最终事件内容，必要时 Web Search 补充外部上下文 |
 
 AI 判断规则见 `03-ai-workflow-spec.md`；Prompt、Structured Output 和模型 Contract 见 `00-index.md#prompt-contracts`。
+
+Daily Production Workflow 还可以包含独立 Post-processing；当前实现是在 Stage 4 完成后处理 xkcd Comic Explanation，不改变上述四个核心 AI Stages。
 
 ---
 
@@ -206,6 +212,8 @@ Production 最终形成：
 | Source Digests | `processed_contents`(routing=digest + rank) |
 | Long-form Reads | `processed_contents`(routing=long_form + rank) |
 | Daily Inspiration | `processed_contents`(routing=inspiration) |
+
+Daily Inspiration 中的 xkcd 漫画可包含双语漫画解析及 Title Text 中文翻译；其他 Inspiration 沿用原有展示内容。具体数据定义见 [Daily Data Model](05-data-model/daily.md)，提供方式见 [Daily Brief API](04-technical-spec/admin-api.md#61-daily-brief-api)。
 
 最终展示链路：
 

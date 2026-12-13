@@ -81,6 +81,8 @@ Daily Brief API 按指定日期提供 publish-ready 内容。它读取 Productio
 Digest 和 Long-form 条目包含 `contentLength: number`，优先计算 `raw_articles.full_content_text` 的字符数，否则计算 `raw_articles.content_text` 的字符数；两者均为空时为 `0`，API 不返回正文。
 兼容字段 `has_full_content` 表示可使用 Read More：已有导读或合格正文，以及白名单来源可在点击后按需抓取的文章。因此 `true` 不保证数据库已保存全文，`contentLength` 仍只反映已存文本。
 
+`inspiration` 中 xkcd 条目保留原有 `title`、`title_zh`、`image_url`、`summary`、`summary_zh`、`url`，另可包含 `title_text`、`title_text_zh`、`explain_xkcd_url`、`explain_xkcd_license`（未取得或未使用时为 null）。其他 Inspiration 的字段和语义不变；Explain xkcd 参考链接应在展示时标注来源及 CC BY-SA 3.0 许可。
+
 Daily membership、Ranking 与 Composition 的执行语义见 `../06-workflow-spec/daily.md`。
 
 ### 6.2 Read More

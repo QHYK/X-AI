@@ -26,7 +26,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 0 8px 34px;
+  padding: 0 8px 25px;
 }
 
 .brandMark {
@@ -57,7 +57,7 @@
 }
 .navigation {
   display: grid;
-  gap: 27px;
+  gap: 15px;
 }
 .group h2 {
   margin: 0 12px 10px;
@@ -77,7 +77,7 @@
 
 .group a {
   display: block;
-  padding: 11px 13px;
+  padding: 8px 13px;
   border-radius: var(--admin-radius-control);
   color: #53635b;
   font-size: 13px;

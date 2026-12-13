@@ -12,6 +12,7 @@
 | Stage2 | 将 Event Candidates 合并为中间分组，不生成最终 Event | `event_groups` / `event_group_items`，由 `src/processing/event-group-persistence.ts` 写入 |
 | Stage3 | Event / Digest Category / Long-form 独立排名 | Event 写 Review Snapshot；每个 Digest Category 和 Long-form 独立事务写排名 |
 | Stage4 | 对选中 Review Items 独立 enrichment；按需使用外部上下文 | `stage4_runs`、Event drafts，完整后事务发布 |
+| xkcd Post-processing | Stage4 后按 Workflow 日期处理 xkcd Inspiration；图片理解与可选 Explain xkcd 参考 | `processed_contents` 双语解析、Raw xkcd metadata；不改变 Event 发布 |
 
 业务编排在 `src/processing/*-job.ts` 与 Daily CLI，HTTP / Review 复用业务服务；不在 UI 维护第二套 Pipeline。Prompt 通过数据库 Published Version 加载，Schema、模型参数与工具由代码管理，通用边界见 [Architecture §5](architecture.md#5-llm-integration)。
 

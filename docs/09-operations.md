@@ -136,6 +136,10 @@ Stage4 Selection 锁要求 PostgreSQL 直连或 Session Pooling；每个执行�
 
 Dashboard Stage4 Card 展示 Dedup Prompt 可读版本、Run 调用数、状态、数量、fallback 原因和可展开 ID / 错误。Dedup Token 为本次执行的 Provider Usage，汇入 Stage4 总 Usage；Resume 未调用 Dedup 时没有新的独立 Usage，显示 N/A，不能将旧消耗重复计入新执行。`run.json` / `pipeline_runs.metrics` 保留诊断，`stage4_runs.selection_snapshot` 是选择状态权威来源。
 
+### xkcd Post-processing Request
+
+提交 `src/lib/prompts/production-seeds.ts` 后，在目标环境运行 `npm run prompts:import -- --only=daily.postprocess.xkcd_enrichment --dry-run`，再运行同一命令去掉 `--dry-run`。导入仅初始化缺失的 Published v1，不覆盖已有 Prompt；确认 Active 版本后运行 `DAILY_DATE=YYYY-MM-DD npm run postprocess:xkcd`。该步骤使用 `.env.local` 的 Codex Provider 和 `CODEX_MODEL`，可用 `XKCD_VISION_MODEL` 单独覆盖模型，不更改 Stage1–4 模型。步骤的 `partial` 保留已发布 Daily Brief。
+
 ### 三层 System Fragment 升级
 
 新环境先完成 `prompts:import`；已有环境不要重导入覆盖 Prompt。使用本次代码执行：
@@ -146,7 +150,7 @@ npm run prompts:system-layers -- --dry-run
 npm run prompts:system-layers -- --execute
 ```
 
-`--execute` 在单事务中创建缺失的三个空 Published v1，基于每个**当前 Active** 创建带显式引用的新 Request Published 版本，再切换 Active；重复执行无变化，已有 Fragment / Draft / Published 均不覆盖。输出包含原 / 新 UUID 与实际新版本号；中途失败整体回滚。共涉及 13 个 Request，不升级 `in_depth.*`；原始 18 项 Seed / Parity 基线不变。
+`--execute` 在单事务中创建缺失的三个空 Published v1，基于每个**当前 Active** 创建带显式引用的新 Request Published 版本，再切换 Active；重复执行无变化，已有 Fragment / Draft / Published 均不覆盖。输出包含原 / 新 UUID 与实际新版本号；中途失败整体回滚。当前安装涉及 16 个 Request（含 xkcd），不升级 `in_depth.*`；原始 18 项 Seed / Parity 基线不变。
 
 启动新 Run 需要三个 Fragment 都有有效 Active，不能让旧代码加载新动态引用。
 
@@ -219,6 +223,7 @@ DAILY_DATE=2026-09-14 npm run daily
 | `npm run process:stage2` | `scripts/process-stage2.ts` | `DAILY_DATE=...` |
 | `npm run process:stage3` | `scripts/process-stage3.ts` | `DAILY_DATE=...` |
 | `npm run process:stage4` | `scripts/process-stage4.ts` | `DAILY_DATE=...` |
+| `npm run postprocess:xkcd` | `scripts/postprocess-xkcd.ts` | `DAILY_DATE=...` |
 
 独立 Stage2、Stage3、Stage4 可从数据库读取其业务输入；`STAGE2_STAGE1_RUN_DIR`、`STAGE3_STAGE2_RUN_DIR`、`STAGE4_STAGE3_RUN_DIR` 只供 lineage/observability 使用。Dashboard 的 Per-Step Retry 也通过这些固定 CLI 启动，并设置 `PIPELINE_TRIGGER_SOURCE=dashboard`；不要手工设置该变量伪造来源。
 
@@ -461,6 +466,7 @@ npm run test:rss-image-enrichment
 npm run test:content-completion-runtime
 npm run test:content-completion-pools
 npm run test:content-completion-reliability
+npm run test:xkcd-enrichment
 npm run test:stage1-codex-rollout
 npm run test:stage2-retry
 npm run test:stage3-persistence
