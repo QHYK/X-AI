@@ -806,7 +806,19 @@ Daily Brief 对同一 `daily_date` 只读取一个一致的 Stage 4 generation s
 
 ---
 
-## 10. Failure Handling
+## 10. Post-processing
+
+<a id="xkcd-post-processing"></a>
+
+### xkcd Inspiration Enrichment
+
+Stage 4 后，独立步骤只查询当前 `daily_date` 的 `routing='inspiration'` 且 Source 为 xkcd 的记录；当日无候选时跳过网络和 LLM。逐篇读取官方 Title Text 与漫画图片，可选实时提取 Explain xkcd 的 Explanation 正文；社区资料缺失不阻止图片解析。模型结果通过结构化校验后，单篇事务同时写入双语解析和 Raw metadata。单篇失败保留原有 Summary，步骤记为 `partial`，不撤销已经发布的 Events；其他 Inspiration 不进入此步骤。
+
+执行与 Prompt 导入入口见 [Operations](../09-operations.md)；模型输出约束见 [Daily Prompt](../07-prompt-spec/daily.md)。
+
+---
+
+## 11. Failure Handling
 
 系统只处理已经实际出现的失败模式，不引入复杂 Workflow Engine。
 
@@ -855,13 +867,11 @@ Daily Brief 对同一 `daily_date` 只读取一个一致的 Stage 4 generation s
 
 ---
 
-## 11. Idempotency
+## 12. Idempotency
 
-### xkcd Post-processing
+### xkcd Inspiration Enrichment
 
-Stage4 后，独立步骤只查询当前 `daily_date` 的 `routing='inspiration'` 且 Source 为 xkcd 的记录。当日无候选立即跳过网络和 LLM。逐篇读取官方 Title Text 与图片，可选实时提取 Explain xkcd 的 Explanation 正文；Wiki 缺失不阻止图片解析。通过结构化校验后，单篇事务同时写入双语解析和 Raw metadata。成功标记使普通重跑复用已生成内容；单篇失败保留旧 Summary，并记录为 `partial`，不撤销已经发布的 Events。
-
-执行与 Prompt 导入入口见 [Operations](../09-operations.md)；模型输出约束见 [Daily Prompt](../07-prompt-spec/daily.md)。
+已有双语 Summary 和成功标记的 xkcd 条目在普通重跑时直接复用，不重复请求模型；未成功的条目仍可在重跑时处理。显式 `DAILY_DATE` 重跑只检查该日候选，不改变其他 Daily 的结果。执行流程见 [Post-processing](#10-post-processing)。
 
 Daily Workflow 必须能够安全重复执行。
 
@@ -897,9 +907,9 @@ Stage 4
 
 ---
 
-## 12. Runtime Artifacts and Lineage
+## 13. Runtime Artifacts and Lineage
 
-### 12.1 Prompt 绑定与原子运行记录（B3.2）
+### 13.1 Prompt 绑定与原子运行记录（B3.2）
 
 Request Type 第一次真正发出请求前选择 Active 并持久化精确 Version ID；同一 Stage 内后续批次、分类、自动重试和 Provider fallback 固定该版本。Stage3 的 Event / Consolidation / Digest / Long-form 各自懒绑定；Digest 任一分类匹配先前输入时继承该 Run 的 Digest 绑定，所有分类（含变化分类）固定同一 Request 版本；不存在匹配证据时选择当前 Active。Event / Long-form 沿用原 Resume 输入快照规则，复用不改写旧 Run。尚未执行的类型不提前绑定。Stage1/2 的重新启动本来就是新 Stage 执行，并不新增 Resume 模式。
 
@@ -939,9 +949,12 @@ runtime/daily/<run-id>/run.json
 - base scope
 - catch-up scope / relevant step scope
 - Collection / Completion / Stage 1 / Stage 2 / Stage 3 / Stage 4 run references
+- `xkcd_postprocess_run`：`postprocess:xkcd` 子步骤报告的独立 runtime 目录路径；未取得时为 `null`
 - step status
 - duration
 - failed step
+
+Orchestrator 在 Stage 4 后运行 `postprocess:xkcd`，并将其执行状态记录在 `steps`。该子步骤另写 `runtime/xkcd-postprocess/<timestamp>/run.json`，同时记录 `pipeline_runs.step='xkcd_postprocess'`；子步骤非零退出在 Daily 中记为 `partial`，不回滚已发布 Event。Daily 的路径引用只用于运行关系与诊断，不作为 Post-processing 的业务输入。
 
 核心原则：
 
@@ -949,7 +962,7 @@ runtime/daily/<run-id>/run.json
 
 ---
 
-## 13. Manual Execution
+## 14. Manual Execution
 
 ### Full Workflow
 
@@ -972,6 +985,7 @@ npm run process:stage1
 npm run process:stage2
 npm run process:stage3
 npm run process:stage4
+npm run postprocess:xkcd
 ```
 
 Standalone 命令主要用于：
