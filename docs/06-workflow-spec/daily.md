@@ -53,6 +53,7 @@ npm run process:stage1
 npm run process:stage2
 npm run process:stage3
 npm run process:stage4
+npm run postprocess:xkcd
 ```
 
 Daily Workflow 不引入独立 Workflow Engine、Message Queue 或多套定时器。Collection 内依次执行 RSS、Gmail，两者独立捕获结果。任一 Collector 整体失败时，将 Daily 标为 failed，不进入后续步骤。已安全保存原始邮件、仅来源 / 模板尚未支持的 unsupported 记录 Warning（邮件 ID、原因及 warning_count），不导致 partial；skipped 为正常完成。MIME、Source 配置、模块校验、持久化等真实失败及 conflict、RSS 部分来源失败仍标记 Collection partial，保留成功数据并继续下游；若下游完成，Daily 最终仍为 partial 且 CLI 非零退出，不误报 success。下游步骤整体失败仍立即停止。
