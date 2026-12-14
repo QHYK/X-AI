@@ -16,11 +16,14 @@ assert.match(compiled.sql, /with matched_events as/);
 assert.match(compiled.sql, /publication_status = 'published'/);
 assert.match(compiled.sql, /join event_review_items eri on eri.id = e.event_review_item_id/);
 assert.match(compiled.sql, /join event_group_items egi on egi.event_group_id = eri.event_group_id/);
+assert.match(compiled.sql, /with matched_events as/);
+assert.match(compiled.sql, /matched_company_groups as/);
+assert.match(compiled.sql, /join company_group_items gi on gi.company_group_id=g.id and gi.active/);
 assert.match(compiled.sql, /not exists/);
 assert.match(compiled.sql, /union all/);
 assert.doesNotMatch(compiled.sql, /pc\.event_id|display_rank/);
-assert.equal(compiled.params.filter((value) => value === "%美联储' OR 1=1 --%").length, 4);
-assert.equal(compiled.params.filter((value) => value === '\\').length, 4);
+assert.equal(compiled.params.filter((value) => value === "%美联储' OR 1=1 --%").length, 6);
+assert.equal(compiled.params.filter((value) => value === '\\').length, 6);
 
 const queries: string[] = [];
 const db = {

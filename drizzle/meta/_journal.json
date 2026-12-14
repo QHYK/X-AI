@@ -225,6 +225,13 @@
       "when": 1795046400000,
       "tag": "0031_standalone_discovery",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797206400000,
+      "tag": "0032_company_digest_groups",
+      "breakpoints": true
     }
   ]
 }

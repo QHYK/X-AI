@@ -60,7 +60,7 @@ import { DIGEST_PUT_BACK_PROMPT } from './fixtures/legacy-prompts.js';
 import { buildReadMoreInstructions, buildReadMoreUserPrompt } from './fixtures/legacy-prompts.js';
 
 const seeds = await buildProductionPromptSeeds('a'.repeat(40));
-assert.equal(seeds.length, 21);
+assert.equal(seeds.length, 23);
 assert.deepEqual(
   seeds
     .filter((s) => s.kind === 'request')
@@ -773,11 +773,11 @@ const edited = await createPromptDraft(layers.db, active.key, {
 await publishPromptVersion(layers.db, active.key, edited.id);
 await activatePromptVersion(layers.db, active.key, edited.id);
 const originalVersions = structuredClone(layers.versions);
-assert.equal((await installSystemPromptLayers(layers.db, undefined, true)).length, 19);
+assert.equal((await installSystemPromptLayers(layers.db, undefined, true)).length, 21);
 assert.deepEqual(layers.versions, originalVersions, 'dry run rolls back every change');
 const changes = await installSystemPromptLayers(layers.db);
-assert.equal(changes.length, 19);
-assert.equal(layers.registries.size, 24);
+assert.equal(changes.length, 21);
+assert.equal(layers.registries.size, 26);
 for (const key of ACTIVE_FRAGMENT_KEYS) {
   const fragment = await getActivePrompt(layers.db, key);
   assert.equal(fragment.version, 1);
@@ -791,10 +791,10 @@ assert.equal(layered.version, edited.version + 1);
 assert.deepEqual(layered.body.userTemplate, edited.body.userTemplate);
 assert.equal(layered.body.fragments.filter((f) => f.activeKey).length, 2);
 const dynamicUsage = await listPromptRegistries(layers.db);
-assert.equal(dynamicUsage.find((r) => r.key === 'xfield.identity')!.usedByRequests.length, 16);
+assert.equal(dynamicUsage.find((r) => r.key === 'xfield.identity')!.usedByRequests.length, 18);
 assert.equal(
   dynamicUsage.find((r) => r.key === 'daily_brief.editorial')!.usedByRequests.length,
-  12,
+  14,
 );
 assert.equal(dynamicUsage.find((r) => r.key === 'discover.editorial')!.usedByRequests.length, 4);
 assert.deepEqual(await installSystemPromptLayers(layers.db), [], 'initialization is idempotent');
@@ -822,7 +822,7 @@ assert.equal(
   'Rerun preserves human Fragment activation',
 );
 console.log(
-  'System layer installer: empty v1, first edit v2, 16 Active-derived Requests, dry-run rollback, idempotency and immutable human-edited history passed.',
+  'System layer installer: empty v1, first edit v2, Active-derived Requests, dry-run rollback, idempotency and immutable human-edited history passed.',
 );
 
 // Optional real PostgreSQL gate: isolated schema, all DDL/data rolled back; never loads .env / production URL.
@@ -930,5 +930,5 @@ if (process.env.PROMPT_REGISTRY_TEST_DATABASE_URL) {
     'Real PostgreSQL constraint gate skipped: PROMPT_REGISTRY_TEST_DATABASE_URL not supplied.',
   );
 console.log(
-  '16 requests + 3 fragments, byte equality, categories/variants, templates/roles, exact references, idempotent import and transactional service Mock tests passed.',
+  'Production requests and fragments: byte equality, categories/variants, templates/roles, exact references, idempotent import and transactional service Mock tests passed.',
 );

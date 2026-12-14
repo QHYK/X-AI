@@ -78,6 +78,7 @@ Digest 公开条目附带 `imageUrl: string | null`，由 `processed_contents.ra
 GET /api/brief?date=YYYY-MM-DD
 ```
 Daily Brief API 按指定日期提供 publish-ready 内容。它读取 Production 数据，不额外创建 `daily_briefs` snapshot 层，并作为 X-AI-field 与 X-field 之间的 Presentation Boundary。
+Company 分类可返回独立文章或已发布的 Company Group。Group 增加 `type: "company_group"`、稳定 Group `id`、双语标题与摘要、`imageUrl`、展示 `rank`、以及保留重复 Source Name 的 `sources: [{source,url}]`；Group 的 `url` 为 `null`，不指向任一成员。Group 失败或成员失效时，在原排名位置返回有效原文条目。Xfield 应先支持此结构，再部署返回 Group 的后端；其他分类契约不变。
 Digest 和 Long-form 条目包含 `contentLength: number`，优先计算 `raw_articles.full_content_text` 的字符数，否则计算 `raw_articles.content_text` 的字符数；两者均为空时为 `0`，API 不返回正文。
 兼容字段 `has_full_content` 表示可使用 Read More：已有导读或合格正文，以及白名单来源可在点击后按需抓取的文章。因此 `true` 不保证数据库已保存全文，`contentLength` 仍只反映已存文本。
 
@@ -254,6 +255,8 @@ Administration 下 `/content-discovery`提供独立 D5 表单、运行状态、�
 Administration 下的 `/search` 检索全部历史 `processed_contents` 的 `title_zh`、`summary_zh`，不受日期、routing、category、ranking 或发布关系限制；关联 `raw_articles` 与 `sources` 获取原文 URL 和 Source Name。同时检索 `events` 的 `title_zh`、`summary_zh`，仅返回 `publication_status='published'` 的最终 Event，以 `event_date` 作为结果日期，Source Name 和 URL 为空。首次进入不查询，空关键词不搜索。
 
 `GET /api/admin/search?q=keyword&page=1` 独立验证 Admin Session，未认证返回 401；关键词 trim 后须为 1–200 字符，page 须为正整数，非法参数返回 400。以参数化 PostgreSQL ILIKE 字面匹配；命中的 published Event 优先，通过 `events.event_review_item_id → event_review_items.event_group_id → event_group_items.processed_content_id` 排除它的成员文章，未命中、draft 或 archived Event 不参与排除。统一结果在数据库中先去重，再按归属日期 DESC、创建时间 DESC、type ASC、id DESC 排序和计数；服务端固定每页 30 条。Item 增加 `type`、`source_name`；页面显示 Type / Source Name / Daily Date / Title / Summary / URL。响应包含 `items` 和 `pagination`（`page`、`pageSize`、`total`、`totalPages`），no-store；查询失败记录服务端错误并返回 500。此范围仅供 Admin 使用，不构成公开内容搜索契约。
+
+已发布且当前有效的 Company Group 也按最终中文标题或摘要匹配，`type="company_group"`，日期取快照 `daily_date`，`source_name` 汇总成员来源，URL 为 null。命中 Group 时，仅通过正式 `company_group_items.active` 关系排除其成员；Group 未命中、失败或回退时成员仍可独立命中。Event 去重和固定 30 条统一分页保持不变。
 
 
 ## 8. Library 接入（API 已实施）

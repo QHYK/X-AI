@@ -107,6 +107,20 @@ Each article is evaluated independently, and every input `temp_id` must appear e
 
 ---
 
+### Company Digest Grouping
+
+Prompt Key：`daily.stage2.company_grouping`；Request 为中文指令，输出为英文中间摘要。输入仅含当前 Daily Company Digest 的 `id`、`title`、`summary`、`entities`、`source`、`url`；Entities 可为空。
+
+Strict Structured Output：
+
+```json
+{"groups":[{"company":"Nvidia","hint":"Short English description","summary":"Factual English summary","member_ids":["uuid-a","uuid-b"]}]}
+```
+
+空 `groups` 合法。每组至少两个唯一有效成员，每篇文章至多属于一个 Group；ID 必须来自输入，不返回未分组文章。按主要公司分组，即使新闻事件不同；背景提及、同业或母子公司关系本身不足以合并。不执行 Ranking、Web Search 或最终双语生成。执行与失败边界见 [Daily Workflow](../06-workflow-spec/daily.md#75-company-digest-grouping)。
+
+---
+
 ## Stage 3 — Channel Ranking
 
 **Goal:** Rank candidates by relative importance or value within each Daily Brief Channel.
@@ -177,6 +191,8 @@ Rank **within Category** by:
 - Source / publication significance
 - Novelty
 - Information value
+
+Company 分类把有效 Group 与独立文章作为同一次请求的候选。Group 输入额外携带 `unit_type: "company_group"`、`group_id`、`company`、`sources`、`member_count`、`members`；成员变化时以当前成员事实代替旧 hint/summary。应综合最重要新闻、整体信息价值与来源质量；多家独立媒体是重要性信号，但成员数量本身不决定排名。输出仍使用现有完整 ID 排序契约。
 
 For Science, `source` may be a subject feed; use `publication` when reliably available and do not infer journal prestige from Nature subject-feed names.
 
@@ -310,6 +326,18 @@ Do not manufacture significance. Straightforward Events whose significance is al
 - Web Search results must not be represented as original source perspectives; `source_perspectives` remains based only on provided source candidates.
 - Application Code derives actual `external_context.performed` and provenance URLs from real Responses API Web Search tool usage.
 - `external_context.sources_summary` ≤ 250 Chinese characters.
+
+---
+
+### Company Group Enrichment
+
+Prompt Key：`daily.stage4.company_group_enrichment`；中文指令，输入为公司、有效 hint 和当前有效成员的 ID、标题、摘要、来源。Strict Structured Output：
+
+```json
+{"title":"English title","title_zh":"中文标题","summary":"English summary","summary_zh":"中文摘要"}
+```
+
+四个字段均须为非空字符串，禁止额外字段。忠实概括不同新闻的重要事实，去除重复报道，不虚构因果，不输出投资建议；不使用 Web Search、External Context Decision 或 Event 专属字段。发布和失败回退见 [Daily Workflow](../06-workflow-spec/daily.md#company-group-enrichment-and-publication)。
 
 ---
 

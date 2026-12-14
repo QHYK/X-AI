@@ -567,6 +567,10 @@ runtime/stage2/<run-id>/
 
 ---
 
+### 7.5 Company Digest Grouping
+
+同一 Stage 2 独立处理当前 Daily 中仍为 `digest`、`Company` 且 Raw 已被 Stage 1 选中的文章。模型依据标题、摘要、可用 Entities、来源和 URL 判断主要公司；同一公司不同事件可分组，背景提及或行业相同不构成分组。只保存至少两个唯一有效成员的 Group，未分组文章继续独立参与排名。未知 ID、跨组重复成员或结构非法导致本次 Company Grouping 失败，Event Merge 的成功结果保留。每次尝试生成带输入 Hash 的独立 Company snapshot；失败或重跑不复用与当前输入不匹配的旧快照。Prompt Contract 见 [Stage 2 Company Grouping](../07-prompt-spec/daily.md#company-digest-grouping)，表见 [Data Model](../05-data-model/daily.md#company_group_snapshots)。
+
 ## 8. Stage 3 — Channel Ranking
 
 Stage 3 不是一次单一 Ranking，而是多个有顺序依赖的步骤。
@@ -650,6 +654,10 @@ Stage 3 只持久化本次候选集合中的唯一 ID。模型返回的 unknown 
 每类验证成功后，立即在同一事务中将匹配文章的 routing 从 digest 改为 event、加入原 Event Group、写 routing_error Feedback 和成功检查点；不创建 Group、不改 Event 排名或已保存的 Review Items。未匹配文章保留 Digest。
 
 模型失败继续其他分类；事务失败则整类回滚并使本次执行 failed。Resume 对未完成或失败分类重新调用模型；成功分类须结合检查点、输入、版本及实际成员关系验证后复用。后续 Digest / Long-form 失败不回滚已提交的 Consolidation。Digest Ranking 重新读取当前 routing=digest 集合。
+
+### Company Membership Validation and Mixed Ranking
+
+Event–Digest Consolidation 完成后、Company Digest Ranking 前，代码重新验证 Group 成员的 Daily、routing、category 和当前 Digest Ranking 资格。失效成员标记 `active=false`；剩余不足两篇的 Group 不再作为 Ranking Unit，剩余文章独立参与。成员变化后，Ranking Input 使用当前有效成员的标题与摘要，不使用旧 hint 或 summary，也不额外调用模型。Company Group 与独立文章进入同一次分类 Ranking Request；Group 成员不另占排名位置。输入 Hash 覆盖当前成员和实际请求字段，旧排名仅在输入及 Prompt 版本验证通过时复用。Group 排名与 Company 文章排名、成功检查点在同一短事务提交。
 
 ### 8.5 Science Publication Enrichment
 
@@ -806,6 +814,10 @@ Daily Brief 对同一 `daily_date` 只读取一个一致的 Stage 4 generation s
 因此 Stage 4 的 durable draft、complete-set publish、previous-set archive 与 Daily Brief read behavior 共同构成同一个 Production consistency contract。
 
 ---
+
+### Company Group Enrichment and Publication
+
+Stage 4 仅处理已排名且至少有两个当前有效成员的 Company Group；以成员标题、摘要和来源生成双语标题与摘要，不进行 Web Search。输入 Hash 与精确 Prompt Version 匹配且正文完整时可复用。每个 Group 独立生成，单个失败标记 fallback；最终在一个短事务中归档旧 Company snapshot、发布本次 snapshot 及各 Group 状态。该边界独立于 Event 发布，失败不阻止其他 Channel。Published Group 占一个排名位置；fallback 时仅在该位置按原文发布时间倒序、创建时间及 ID 稳定排序有效成员，展示数量可增加。成员 Routing 改动或 Put Back 不可让旧 Group 与独立文章同时展示。Prompt Contract 见 [Company Group Enrichment](../07-prompt-spec/daily.md#company-group-enrichment)。
 
 ## 10. Post-processing
 

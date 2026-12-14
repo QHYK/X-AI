@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { DIGEST_CATEGORY_KEYS } from '../lib/daily-brief.js';
 import type { SystemFragmentSnapshot } from '../lib/prompts/contracts.js';
 import { sameSystemFragmentSnapshot } from '../lib/prompts/system-fragments.js';
@@ -62,6 +62,16 @@ export function stableDigestHash(input: Stage3DigestRankingInput, idMap: Record<
           summary: c.summary,
           source: c.source,
           ...(c.publication !== undefined ? { publication: c.publication } : {}),
+          ...(c.unit_type
+            ? {
+                unit_type: c.unit_type,
+                group_id: c.group_id,
+                company: c.company,
+                sources: c.sources,
+                member_count: c.member_count,
+                members: c.members,
+              }
+            : {}),
           processed_content_id: idMap[c.id],
         })),
       }),
@@ -120,6 +130,7 @@ export async function persistDigestCategory(
   dailyDate: string,
   checkpoint: DigestCheckpoint,
   plan: Stage3PersistencePlan,
+  onPersisted?: (client: PoolClient) => Promise<void>,
 ): Promise<Stage3PersistenceResult> {
   const client = await pool.connect();
   try {
@@ -139,6 +150,7 @@ export async function persistDigestCategory(
       result.staleCleared !== plan.staleProcessedContentIds.length
     )
       throw new Error('Digest category rows changed during persistence.');
+    await onPersisted?.(client);
     // Business ranks and the durable success marker are one commit, even if the process dies before run.json.
     const { execution, ...identity } = checkpoint;
     await writeStage3Step(client, runId, 'digest_ranking', checkpoint.category, {

@@ -17,6 +17,7 @@ const [
   dailyScope,
   eventGroupPersistence,
   pipelineRunLog,
+  companyGrouping,
 ] = await Promise.all([
   import('../src/processing/llm-client.js'),
   import('../src/processing/stage2-job.js'),
@@ -26,6 +27,7 @@ const [
   import('../src/lib/daily-scope.js'),
   import('../src/processing/event-group-persistence.js'),
   import('../src/processing/pipeline-run-log.js'),
+  import('../src/processing/company-grouping.js'),
 ]);
 
 const inheritedStage1RunDir = process.env.STAGE2_STAGE1_RUN_DIR;
@@ -120,8 +122,48 @@ async function main() {
         result.eventGroups,
       );
 
+      let companyResult: Awaited<ReturnType<typeof companyGrouping.runCompanyGrouping>> | null =
+        null;
+      let companySnapshotId: string | null = null;
+      try {
+        companyResult = await withFilePrompts(pool, runPath('stage2', startedAt), () =>
+          companyGrouping.runCompanyGrouping(pool, scope.dailyDate),
+        );
+        companySnapshotId = await companyGrouping.saveCompanyGroupingSnapshot(
+          pool,
+          scope.dailyDate,
+          pipelineRunId,
+          companyResult,
+        );
+        await writeFile(
+          `${artifacts.runDir}/company-grouping.json`,
+          JSON.stringify(
+            {
+              snapshot_id: companySnapshotId,
+              candidate_count: companyResult.candidates.length,
+              group_count: companyResult.groups.length,
+              input_hash: companyResult.inputHash,
+              prompt_version: companyResult.promptVersion,
+              model: companyResult.model,
+              requests: companyResult.requests,
+              input_tokens: companyResult.inputTokens,
+              output_tokens: companyResult.outputTokens,
+              duration_ms: companyResult.durationMs,
+              error: companyResult.error,
+            },
+            null,
+            2,
+          ),
+        );
+      } catch (error) {
+        console.error('[stage2] Company Grouping failed; Event Groups remain available.', error);
+      }
+      const companyError =
+        companyResult?.error ??
+        (companySnapshotId ? null : 'Company Grouping snapshot unavailable.');
+
       await pipelineRunLog.safelyFinishPipelineRun(pool, pipelineRunId, {
-        status: 'success',
+        status: companyError ? 'partial' : 'success',
         provider: llmClient.resolveStageLlmProvider('stage2'),
         model: result.model,
         metrics: {
@@ -138,12 +180,34 @@ async function main() {
           cached_input_tokens: result.tokenUsage?.cachedInputTokens ?? null,
           token_usage_complete: result.tokenUsage?.usageComplete ?? null,
           ...stage2Job.stage2WarningMetrics(summary),
+          company_grouping: {
+            status: companyError ? 'failed' : 'success',
+            snapshot_id: companySnapshotId,
+            candidate_count: companyResult?.candidates.length ?? 0,
+            group_count: companyResult?.groups.length ?? 0,
+            prompt_version: companyResult?.promptVersion ?? null,
+            requests: companyResult?.requests ?? 0,
+            input_tokens: companyResult?.inputTokens ?? 0,
+            output_tokens: companyResult?.outputTokens ?? 0,
+            duration_ms: companyResult?.durationMs ?? 0,
+            error: companyError,
+          },
         },
-        errorSummary: null,
+        errorSummary: companyError,
       });
 
       console.log(
-        JSON.stringify({ ...summary, eventGroupIds, runtimePath: artifacts.runDir }, null, 2),
+        JSON.stringify(
+          {
+            ...summary,
+            eventGroupIds,
+            companySnapshotId,
+            companyError,
+            runtimePath: artifacts.runDir,
+          },
+          null,
+          2,
+        ),
       );
     } catch (error) {
       await pipelineRunLog.safelyFinishPipelineRun(pool, pipelineRunId, {

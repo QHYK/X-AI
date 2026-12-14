@@ -97,7 +97,10 @@ export const memories = pgTable(
     ...timestamps,
   },
   (table) => [
-    check('memories_type_check', sql`${table.type} in ('general', 'topic', 'source', 'content', 'event')`),
+    check(
+      'memories_type_check',
+      sql`${table.type} in ('general', 'topic', 'source', 'content', 'event')`,
+    ),
     check('memories_content_check', sql`length(btrim(${table.content})) > 0`),
   ],
 );
@@ -285,6 +288,87 @@ export const processedContents = pgTable(
       'processed_contents_put_back_check',
       sql`${table.putBackAt} is null or (${table.routing} = 'digest' and ${table.aiRank} is null and ${table.displayRank} is not null)`,
     ),
+  ],
+);
+
+/** Company Digest snapshots are independent of Event Group membership and publication. */
+export const companyGroupSnapshots = pgTable(
+  'company_group_snapshots',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    dailyDate: date('daily_date').notNull(),
+    stage2RunId: uuid('stage2_run_id'),
+    inputHash: text('input_hash').notNull(),
+    groupingStatus: text('grouping_status').notNull(),
+    publicationStatus: text('publication_status').notNull().default('draft'),
+    ...timestamps,
+  },
+  (table) => [
+    index('company_group_snapshots_daily_created_idx').on(table.dailyDate, table.createdAt),
+    uniqueIndex('company_group_snapshots_daily_published_unique')
+      .on(table.dailyDate)
+      .where(sql`${table.publicationStatus} = 'published'`),
+    check(
+      'company_group_snapshots_grouping_status_check',
+      sql`${table.groupingStatus} in ('success', 'failed')`,
+    ),
+    check(
+      'company_group_snapshots_publication_status_check',
+      sql`${table.publicationStatus} in ('draft', 'published', 'archived')`,
+    ),
+  ],
+);
+
+export const companyGroups = pgTable(
+  'company_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    snapshotId: uuid('snapshot_id')
+      .notNull()
+      .references(() => companyGroupSnapshots.id, { onDelete: 'cascade' }),
+    company: text('company').notNull(),
+    hint: text('hint').notNull(),
+    rankingSummary: text('ranking_summary').notNull(),
+    representativeContentId: uuid('representative_content_id').references(
+      () => processedContents.id,
+    ),
+    aiRank: integer('ai_rank'),
+    displayRank: integer('display_rank'),
+    title: text('title'),
+    titleZh: text('title_zh'),
+    summary: text('summary'),
+    summaryZh: text('summary_zh'),
+    contentInputHash: text('content_input_hash'),
+    promptVersionId: uuid('prompt_version_id'),
+    publicationStatus: text('publication_status').notNull().default('candidate'),
+    ...timestamps,
+  },
+  (table) => [
+    index('company_groups_snapshot_id_idx').on(table.snapshotId),
+    check(
+      'company_groups_publication_status_check',
+      sql`${table.publicationStatus} in ('candidate', 'published', 'fallback')`,
+    ),
+  ],
+);
+
+export const companyGroupItems = pgTable(
+  'company_group_items',
+  {
+    groupId: uuid('company_group_id')
+      .notNull()
+      .references(() => companyGroups.id, { onDelete: 'cascade' }),
+    processedContentId: uuid('processed_content_id')
+      .notNull()
+      .references(() => processedContents.id),
+    active: boolean('active').notNull().default(true),
+  },
+  (table) => [
+    uniqueIndex('company_group_items_group_content_unique').on(
+      table.groupId,
+      table.processedContentId,
+    ),
+    index('company_group_items_content_idx').on(table.processedContentId),
   ],
 );
 

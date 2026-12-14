@@ -28,6 +28,8 @@ Stage4 使用选中 Group 的完整文章输入。生成预算随来源数增长
 
 ## 2. Event Group、Review 与最终 Event
 
+Company Digest Group 使用独立的 `company_group_snapshots`、`company_groups`、`company_group_items`，不复用 Event Group 的按日替换和 Review / Event 发布语义。Stage 2 每次创建独立快照；Stage 3 在 Consolidation 后校验成员、持久化有效 membership，并与独立 Company Digest 在同一分类排名；Stage 4 独立生成与发布，失败 Group 退回有效成员文章。表定义见 [Data Model](../05-data-model/daily.md#company_group_snapshots)，执行与恢复见 [Daily Workflow](../06-workflow-spec/daily.md#7-stage-2--event-merge)。
+
 ```text
 processed_contents (event)
     ↕ event_group_items

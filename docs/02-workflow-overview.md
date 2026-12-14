@@ -55,6 +55,11 @@ flowchart TD
     S1 -->|Ignore| X["Ignore"]
 
     S2["[AI] Stage 2<br/>Event Merge"]
+    CG["[AI] Stage 2<br/>Company Grouping"]
+    CGDB["[DB] Company Group Snapshot"]
+    CDB["[DB] Published Company Groups"]
+    CV["[Code] Stage 3<br/>Company Membership Validation"]
+    CE["[AI] Stage 4<br/>Company Group Enrichment"]
     EG["[Data] Event Groups"]
     ER["[AI] Stage 3<br/>Event Ranking"]
     RS["[DB] Review Snapshot"]
@@ -75,12 +80,16 @@ flowchart TD
     S --> C --> R --> RD --> CC --> S1
 
     EC --> S2 --> EG --> ER --> RS --> S4 --> EDB
+    D -->|Company| CG --> CGDB --> CV
     S4 -. "需要时" .-> WS
     WS -.-> S4
 
     RS --> CONS
     D --> CONS
     CONS --> SE --> DR --> PDB
+    CONS -. "完成后" .-> CV
+    CV -->|Group 与独立文章混合排序| DR
+    DR -. "Company 排名后" .-> CE --> CDB
     L --> LR --> PDB
     I --> PDB
     PDB -->|仅当日 xkcd Inspiration| XK
@@ -88,6 +97,7 @@ flowchart TD
     XK -->|解析结果写回| PDB
 
     EDB --> API
+    CDB --> API
     PDB --> API
     API --> UI
 ```
@@ -102,7 +112,7 @@ flowchart TD
 - `[Tool]`：按需调用的外部工具
 - `[UI]`：用户界面
 
-实线表达主要数据流；Stage 4 到 xkcd Post-processing 的虚线只表达执行顺序，不表示 Event 内容进入漫画解析。其他 Inspiration（如 NASA）由原有数据路径进入 Daily Brief，不经过该 AI 解析步骤。具体 dedup、enrichment、Review Snapshot、ranking persistence、retry 和 lineage 等执行规则见 `06-workflow-spec/daily.md`。
+实线表达主要数据流；虚线表达执行顺序。Company Grouping 只处理 Company Digest，Consolidation 后校验成员并与独立文章一起排名；Company Enrichment 独立于 Event Enrichment。Stage 4 到 xkcd Post-processing 的虚线不表示 Event 内容进入漫画解析。其他 Inspiration（如 NASA）由原有数据路径进入 Daily Brief，不经过该 AI 解析步骤。具体执行规则见 `06-workflow-spec/daily.md`。
 
 ---
 
@@ -111,9 +121,9 @@ flowchart TD
 | Stage | High-level responsibility |
 |---|---|
 | Stage 1 | 单篇内容：理解、筛选、Routing |
-| Stage 2 | Event Candidates：判断哪些报道属于同一现实事件 |
-| Stage 3 | 各 Channel：判断相对重要性 / 阅读价值 |
-| Stage 4 | Selected Events：生成最终事件内容，必要时 Web Search 补充外部上下文 |
+| Stage 2 | Event Candidates 合并现实事件；Company Digest 按核心公司分组 |
+| Stage 3 | 各 Channel 判断相对重要性；Company Group 与独立文章混合排序 |
+| Stage 4 | 生成最终 Event 内容；独立生成 Company Group 双语内容 |
 
 AI 判断规则见 `03-ai-workflow-spec.md`；Prompt、Structured Output 和模型 Contract 见 `00-index.md#prompt-contracts`。
 

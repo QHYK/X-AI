@@ -66,6 +66,8 @@
     "test:stage2-standalone": "tsx scripts/test-stage2-standalone.ts",
     "test:stage2-persistence": "tsx scripts/test-stage2-persistence.ts",
     "test:stage2-retry": "tsx scripts/test-stage2-retry.ts",
+    "test:company-digest-grouping": "tsx scripts/test-company-digest-grouping.ts",
+    "test:company-brief": "tsx scripts/test-company-brief.ts",
     "test:event-consolidation-review": "tsx scripts/test-event-consolidation-review.ts",
     "test:ranking-review": "tsx scripts/test-ranking-review.ts",
     "test:event-review-ui": "tsx scripts/test-event-review-ui.ts",

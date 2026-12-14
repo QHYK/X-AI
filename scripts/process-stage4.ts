@@ -1,5 +1,10 @@
 import { join } from 'node:path';
-import { readRunBindings } from '../src/lib/prompts/run-file.js';
+import {
+  readRunBindings,
+  withFilePrompts,
+  runPath,
+  writeRunFile,
+} from '../src/lib/prompts/run-file.js';
 import { writeFile } from 'node:fs/promises';
 import { Pool } from 'pg';
 import {
@@ -8,6 +13,7 @@ import {
   resolveStageLlmProvider,
 } from '../src/processing/llm-client.js';
 import { processStage4 } from '../src/processing/stage4-job.js';
+import { enrichCompanyGroups } from '../src/processing/company-enrichment.js';
 import { resolveDailyScope } from '../src/lib/daily-scope.js';
 import {
   pipelineTriggerSource,
@@ -49,17 +55,42 @@ async function main() {
       startedAt,
     });
     try {
-      const result = await processStage4(pool, {
-        onRuntimeCreated: (directory) =>
-          safelyRecordPipelineRuntime(pool, pipelineRunId, directory),
-        stage3RunDir: inheritedStage3RunDir ?? process.env.STAGE4_STAGE3_RUN_DIR,
-        dailyDate: process.env.DAILY_DATE,
-        concurrency: parseOptionalPositiveInt(process.env.STAGE4_CONCURRENCY),
-      });
+      let eventError: unknown = null;
+      let result: Awaited<ReturnType<typeof processStage4>> | null = null;
+      try {
+        result = await processStage4(pool, {
+          onRuntimeCreated: (directory) =>
+            safelyRecordPipelineRuntime(pool, pipelineRunId, directory),
+          stage3RunDir: inheritedStage3RunDir ?? process.env.STAGE4_STAGE3_RUN_DIR,
+          dailyDate: process.env.DAILY_DATE,
+          concurrency: parseOptionalPositiveInt(process.env.STAGE4_CONCURRENCY),
+        });
+      } catch (error) {
+        eventError = error;
+      }
+      const companyRunPath = runPath('company-stage4', startedAt);
+      let companyResult: Awaited<ReturnType<typeof enrichCompanyGroups>> | null = null;
+      let companyError: string | null = null;
+      try {
+        companyResult = await withFilePrompts(pool, companyRunPath, () =>
+          enrichCompanyGroups(pool, dailyDate),
+        );
+        await writeRunFile(companyRunPath, { company_enrichment: companyResult });
+      } catch (error) {
+        companyError = error instanceof Error ? error.message : String(error);
+        console.error(
+          '[stage4] Company Group enrichment failed; Event publication is unchanged.',
+          error,
+        );
+      }
+      if (eventError) throw eventError;
+      if (!result) throw new Error('Stage 4 Event result unavailable.');
       const promptVersions = await readRunBindings(join(result.runDir, 'run.json'));
       await writeRunPointer(result.runDir);
       const status = result.success
-        ? 'success'
+        ? companyError || companyResult?.errors.length
+          ? 'partial'
+          : 'success'
         : result.enrichmentSuccessCount > 0
           ? 'partial'
           : 'failed';
@@ -91,10 +122,17 @@ async function main() {
           token_usage_complete: result.tokenUsage?.usageComplete ?? null,
           web_search_event_count: result.webSearchEventCount,
           total_web_search_calls: result.totalWebSearchCalls,
+          company_enrichment: companyResult ?? { error: companyError },
         },
-        errorSummary: result.error,
+        errorSummary: result.error ?? companyError ?? companyResult?.errors.join('; ') ?? null,
       });
-      console.log(JSON.stringify(result, null, 2));
+      console.log(
+        JSON.stringify(
+          { ...result, company_enrichment: companyResult, company_error: companyError },
+          null,
+          2,
+        ),
+      );
       if (!result.success) {
         process.exitCode = 1;
       }

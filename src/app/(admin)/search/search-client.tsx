@@ -13,6 +13,7 @@ type Results = {
 const typeLabels: Record<ContentSearchItem['type'], string> = {
   event: 'Event',
   event_candidate: 'Event Candidate',
+  company_group: 'Company Group',
   digest: 'Digest',
   long_form: 'Long-form',
   inspiration: 'Inspiration',

@@ -230,6 +230,7 @@ class Store {
     }
     if (text.startsWith('select id,event_hint from event_groups'))
       return { rows: [{ id: this.groupId, event_hint: 'Event' }] };
+    if (text.includes('from company_group_snapshots s')) return { rows: [] };
     if (text.startsWith('select pc.id, egi.event_group_id'))
       return {
         rows: this.rows

@@ -85,6 +85,8 @@ type Stage4BusinessRow = {
 
 export type DashboardStageMetrics = {
   pipelineRunId?: string;
+  companyGrouping?: JsonObject | null;
+  companyEnrichment?: JsonObject | null;
   dedup?: JsonObject | null;
   dedupUsage?: JsonObject | null;
   dedupPromptVersion?: string | null;
@@ -826,8 +828,10 @@ function stageMetricsFromPipelineRun(
     errorSummary: row.error_summary,
     startedAt,
     model: row.model,
+    ...(stage === 'stage2' ? { companyGrouping: asObject(metrics.company_grouping) } : {}),
     ...(stage === 'stage4'
       ? {
+          companyEnrichment: asObject(metrics.company_enrichment),
           dedup: asObject(metrics.stage4_dedup),
           dedupUsage: asObject(metrics.stage4_dedup_usage),
           dedupPromptVersion: dashboardBindingId(metrics, 'daily.stage4.event_dedup', null),

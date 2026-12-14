@@ -422,6 +422,13 @@ export async function putBackIgnoredArticle(
       [input.id],
     );
     if (raw.rowCount !== 1) throw new PutBackError('文章状态已变化，恢复已回滚。', 409);
+    await client.query(
+      `update company_groups g set publication_status='fallback',updated_at=now()
+      from company_group_items gi, company_group_snapshots snap
+      where gi.company_group_id=g.id and snap.id=g.snapshot_id and gi.processed_content_id=$1::uuid
+        and snap.publication_status='published' and g.publication_status='published'`,
+      [id],
+    );
     const restored = await loadArticle(client, input.id);
     if (claimed) await finishManualPrompt(client, 'raw', input.id, 'completed');
     await client.query('commit');

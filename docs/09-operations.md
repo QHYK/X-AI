@@ -75,6 +75,8 @@ curl --fail --max-time 10 http://127.0.0.1:5260/ai >/dev/null || echo 'Old HTTP 
 
 ### 2.3 Prompt 基线导入与生产接入
 
+Company Digest Grouping 升级时，先在目标数据库运行 `npm run db:migrate` 应用 `0032_company_digest_groups.sql`，再部署依赖新表的 Web / Stage CLI。提交包含新 Seed 的源码后执行 `npm run prompts:import -- --dry-run` 和 `npm run prompts:import`；该导入跳过已有 Registry，不覆盖人工版本。确认 `daily.stage2.company_grouping` 与 `daily.stage4.company_group_enrichment` 均有可用 Active Version 后，再运行 Daily。Xfield 读者端须先支持 Company Group 的 `sources` 数组与无唯一 URL 的展示契约，之后才启用会返回 Group 的后端 API；若不能按此顺序部署，先停用新 Stage 的生产执行。相关行为见 [Daily Workflow](06-workflow-spec/daily.md#75-company-digest-grouping)。
+
 先提交并部署经过验收的基线源码，`npm run db:migrate` 应用 `0021_prompt_registry.sql`（两表及保护 Trigger）及 `0022_stage4_prompt_versions.sql`（Stage4 映射列）。在启动新 Web / Worker / CLI 前完成导入；尚无 Active 的请求会明确失败。随后可运行：
 
 ```bash
@@ -469,6 +471,8 @@ npm run test:content-completion-reliability
 npm run test:xkcd-enrichment
 npm run test:stage1-codex-rollout
 npm run test:stage2-retry
+npm run test:company-digest-grouping
+npm run test:company-brief
 npm run test:stage3-persistence
 npm run test:stage3-category-recovery
 npm run test:stage3-http-retry

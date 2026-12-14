@@ -4,7 +4,7 @@ import { getDatabase, type Database } from '@/db/index.js';
 export const CONTENT_SEARCH_PAGE_SIZE = 30;
 
 export type ContentSearchItem = {
-  type: 'event' | 'event_candidate' | 'digest' | 'long_form' | 'inspiration';
+  type: 'event' | 'event_candidate' | 'digest' | 'long_form' | 'inspiration' | 'company_group';
   id: string;
   title_zh: string | null;
   summary_zh: string | null;
@@ -29,11 +29,41 @@ export function contentSearchMatches(keyword: string) {
       where e.publication_status = 'published'
         and (e.title_zh ilike ${pattern} escape ${'\\'}
           or e.summary_zh ilike ${pattern} escape ${'\\'})
+    ), matched_company_groups as (
+      select g.id, s.daily_date, g.created_at, g.title_zh, g.summary_zh,
+             (select string_agg(src.name, ', ' order by pc.created_at desc, pc.id desc)
+              from company_group_items gi
+              join processed_contents pc on pc.id=gi.processed_content_id
+              join raw_articles ra on ra.id=pc.raw_article_id
+              join sources src on src.id=ra.source_id
+              where gi.company_group_id=g.id and gi.active) as source_name
+      from company_groups g
+      join company_group_snapshots s on s.id=g.snapshot_id
+      where s.publication_status='published' and g.publication_status='published'
+        and s.stage2_run_id=(
+          select id from pipeline_runs where daily_date=s.daily_date and step='stage2'
+          order by started_at desc,id desc limit 1)
+        and (g.title_zh ilike ${pattern} escape ${'\\'}
+          or g.summary_zh ilike ${pattern} escape ${'\\'})
+        and (select count(*) from company_group_items gi
+             where gi.company_group_id=g.id and gi.active) >= 2
+        and not exists (
+          select 1 from company_group_items gi
+          join processed_contents pc on pc.id=gi.processed_content_id
+          join raw_articles ra on ra.id=pc.raw_article_id
+          where gi.company_group_id=g.id and gi.active
+            and (pc.daily_date<>s.daily_date or pc.routing<>'digest'
+                 or pc.category<>'Company' or ra.stage1_status<>'selected')
+        )
     ), matches as (
       select 'event'::text as type, e.id, e.title_zh, e.summary_zh,
              e.event_date as daily_date, e.created_at,
              null::text as url, null::text as source_name, null::text as category
       from matched_events e
+      union all
+      select 'company_group'::text, g.id, g.title_zh, g.summary_zh,
+             g.daily_date, g.created_at, null::text, g.source_name, null::text
+      from matched_company_groups g
       union all
       select case when pc.routing = 'event' then 'event_candidate' else pc.routing end as type,
              pc.id, pc.title_zh, pc.summary_zh, pc.daily_date, pc.created_at,
@@ -49,6 +79,11 @@ export function contentSearchMatches(keyword: string) {
           join event_review_items eri on eri.id = e.event_review_item_id
           join event_group_items egi on egi.event_group_id = eri.event_group_id
           where egi.processed_content_id = pc.id
+        )
+        and not exists (
+          select 1 from matched_company_groups g
+          join company_group_items gi on gi.company_group_id=g.id and gi.active
+          where gi.processed_content_id=pc.id
         )
     )`;
 }

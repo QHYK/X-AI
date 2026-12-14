@@ -91,6 +91,11 @@ import {
   rebuildStage3DigestRankingFromOrderedIds,
 } from './stage3-contract.js';
 import { inferSciencePublication } from './science-publication.js';
+import {
+  validateCompanyRankingMembership,
+  persistCompanyGroupRanks,
+  type CompanyRankingSnapshot,
+} from './company-ranking.js';
 import { resolveStageLlmModel } from './llm-client.js';
 import type { PublishedAtScope } from '../lib/daily-scope.js';
 import { resolveDailyScope } from '../lib/daily-scope.js';
@@ -549,7 +554,20 @@ async function processStage3Bound(
       activeStep = null;
     }
     const remainingDigestRows = await loadStage3RankingRows(pool, 'digest', dailyDate);
-    const digestRecords = buildDigestRecords(remainingDigestRows);
+    const companySnapshot = await validateCompanyRankingMembership(
+      pool,
+      dailyDate,
+      remainingDigestRows,
+    );
+    const digestRecords = buildCompanyMixedRecords(
+      buildDigestRecords(remainingDigestRows),
+      companySnapshot,
+    );
+    const companyGroupedMemberIds = companySnapshot.groups.flatMap((group) =>
+      group.members
+        .map((member) => member.processedContentId)
+        .filter((id) => id !== group.representativeId),
+    );
     digestAfterConsolidation = digestRecords.length;
     digestCategoryCounts = countByCategory(digestRecords);
     longFormCount = longFormRecords.length;
@@ -687,6 +705,9 @@ async function processStage3Bound(
               .filter((r) => r.category === category)
               .map((r) => r.processedContentId),
           },
+          category === 'Company'
+            ? (client) => persistCompanyGroupRanks(client, companySnapshot, [])
+            : undefined,
         );
         persistence = combineStage3Persistence(persistence, committed);
         persistenceStatus = 'success';
@@ -866,14 +887,30 @@ async function processStage3Bound(
             ranked_ids: output.rankings.map((r) => idMap.digest[category][r.id]),
             execution: { ...progress, status: progress.reused ? 'skipped' : 'success' },
           },
-          buildPersistencePlan({
-            allDigestRecords: digestRecords.filter((r) => r.category === category),
-            allLongFormRecords: [],
-            finalDigestIdMap: idMap.digest,
-            finalLongFormIdMap: {},
-            digestRankings: { [category]: output },
-            longFormRanking: { rankings: [] },
-          }),
+          appendCompanyGroupedStale(
+            buildPersistencePlan({
+              allDigestRecords: digestRecords.filter((r) => r.category === category),
+              allLongFormRecords: [],
+              finalDigestIdMap: idMap.digest,
+              finalLongFormIdMap: {},
+              digestRankings: { [category]: output },
+              longFormRanking: { rankings: [] },
+            }),
+            category === 'Company' ? companyGroupedMemberIds : [],
+          ),
+          category === 'Company'
+            ? (client) =>
+                persistCompanyGroupRanks(
+                  client,
+                  companySnapshot,
+                  output.rankings.flatMap((ranking) => {
+                    const groupId = input.candidates.find(
+                      (candidate) => candidate.id === ranking.id,
+                    )?.group_id;
+                    return groupId ? [{ groupId, rank: ranking.rank }] : [];
+                  }),
+                )
+            : undefined,
         );
         persistence = combineStage3Persistence(persistence, committed);
         persistenceStatus = 'success';
@@ -1479,6 +1516,68 @@ function buildDigestRecords(rows: RankingCandidateRow[]): DigestRecord[] {
       originalIndex,
     };
   });
+}
+
+function buildCompanyMixedRecords(
+  records: DigestRecord[],
+  snapshot: CompanyRankingSnapshot,
+): DigestRecord[] {
+  const groupedIds = new Set(
+    snapshot.groups.flatMap((group) => group.members.map((member) => member.processedContentId)),
+  );
+  const byRepresentative = new Map(snapshot.groups.map((group) => [group.representativeId, group]));
+  let companyIndex = 0;
+  return records.flatMap((record) => {
+    if (record.category !== 'Company') return [record];
+    if (
+      groupedIds.has(record.processedContentId) &&
+      !byRepresentative.has(record.processedContentId)
+    )
+      return [];
+    const group = byRepresentative.get(record.processedContentId);
+    const id = toDigestId(companyIndex++);
+    if (!group) return [{ ...record, candidate: { ...record.candidate, id } }];
+    const members = group.members.map((member) => ({
+      id: member.processedContentId,
+      title: member.title,
+      summary: member.summary ?? '',
+      source: member.source,
+    }));
+    return [
+      {
+        ...record,
+        candidate: {
+          id,
+          title: group.changed
+            ? `${group.company}: ${members.map((member) => member.title).join('; ')}`
+            : group.hint,
+          summary: group.changed
+            ? members.map((member) => `${member.title}: ${member.summary}`).join('\n')
+            : group.summary,
+          source: [...new Set(members.map((member) => member.source))].join(', '),
+          unit_type: 'company_group',
+          group_id: group.id,
+          company: group.company,
+          sources: [...new Set(members.map((member) => member.source))],
+          member_count: members.length,
+          members,
+        },
+      },
+    ];
+  });
+}
+
+function appendCompanyGroupedStale(
+  plan: ReturnType<typeof buildPersistencePlan>,
+  groupedMemberIds: string[],
+) {
+  const ranked = new Set(plan.ranked.map((item) => item.processedContentId));
+  return {
+    ...plan,
+    staleProcessedContentIds: [
+      ...new Set([...plan.staleProcessedContentIds, ...groupedMemberIds]),
+    ].filter((id) => !ranked.has(id)),
+  };
 }
 
 function buildLongFormRecords(rows: RankingCandidateRow[]): LongFormRecord[] {

@@ -61,6 +61,8 @@ export type BriefContentItem = {
 
 export type BriefDigestItem = BriefContentItem & {
   imageUrl: string | null;
+  type?: 'company_group';
+  sources?: Array<{ source: string; url: string | null }>;
 };
 
 export type BriefInspirationItem = Omit<
@@ -369,7 +371,129 @@ async function loadDigestItems(
     });
   }
 
+  const company = await loadCompanyDigestPresentation(pool, range.date);
+  if (company.suppressedIds.size) {
+    digests.Company = digests.Company.filter((item) => !company.suppressedIds.has(item.id));
+    digests.Company.push(...company.items);
+    digests.Company.sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (b.published_at ?? '').localeCompare(a.published_at ?? '') ||
+        b.created_at.localeCompare(a.created_at) ||
+        b.id.localeCompare(a.id),
+    );
+  }
+
   return digests;
+}
+
+async function loadCompanyDigestPresentation(pool: DailyBriefQueryable, dailyDate: string) {
+  const suppressedIds = new Set<string>();
+  const items: BriefDigestItem[] = [];
+  const snapshot = await pool.query<{ id: string; publication_status: string }>(
+    `
+    select s.id,s.publication_status from company_group_snapshots s
+    where s.daily_date=$1::date and s.stage2_run_id=(
+      select id from pipeline_runs where daily_date=$1::date and step='stage2'
+      order by started_at desc,id desc limit 1)
+    order by s.created_at desc,s.id desc limit 1`,
+    [dailyDate],
+  );
+  if (!snapshot.rows[0]) return { suppressedIds, items };
+  const groups = await pool.query<{
+    id: string;
+    rank: number;
+    title: string | null;
+    title_zh: string | null;
+    summary: string | null;
+    summary_zh: string | null;
+    publication_status: string;
+    created_at: Date | string;
+  }>(
+    `
+    select g.id,coalesce(rep.display_rank,rep.ai_rank,g.display_rank,g.ai_rank) as rank,
+      g.title,g.title_zh,g.summary,g.summary_zh,g.publication_status,g.created_at
+    from company_groups g
+    left join processed_contents rep on rep.id=g.representative_content_id
+    where g.snapshot_id=$1::uuid and g.ai_rank is not null
+    order by rank,g.id`,
+    [snapshot.rows[0].id],
+  );
+  if (!groups.rows.length) return { suppressedIds, items };
+  const members = await pool.query<
+    ContentRow & {
+      group_id: string;
+      image_url: string | null;
+      routing: string;
+      daily_date: string;
+      stage1_status: string;
+    }
+  >(
+    `
+    select gi.company_group_id as group_id, pc.id,
+      coalesce(pc.display_rank,pc.ai_rank,0) as rank,
+      ra.title,pc.title_zh,pc.summary,pc.summary_zh,pc.category,
+      s.name as source,ra.url,ra.image_url,ra.published_at,pc.created_at,
+      pc.routing,pc.daily_date::text,ra.stage1_status,
+      char_length(coalesce(nullif(ra.full_content_text, ''), nullif(ra.content_text, ''), '')) as "contentLength",
+      ${readMoreAvailabilitySql()} as "hasFullContent"
+    from company_group_items gi
+    join processed_contents pc on pc.id=gi.processed_content_id
+    join raw_articles ra on ra.id=pc.raw_article_id
+    join sources s on s.id=ra.source_id
+    left join content_read_more crm on crm.content_id=pc.id
+    where gi.company_group_id=any($1::uuid[]) and gi.active
+    order by ra.published_at desc nulls last,pc.created_at desc,pc.id desc`,
+    [groups.rows.map((group) => group.id)],
+  );
+  for (const group of groups.rows) {
+    const groupMembers = members.rows.filter((member) => member.group_id === group.id);
+    const valid = groupMembers.filter(
+      (member) =>
+        member.daily_date === dailyDate &&
+        member.routing === 'digest' &&
+        member.category === 'Company' &&
+        member.stage1_status === 'selected',
+    );
+    for (const member of valid) suppressedIds.add(member.id);
+    const rank = group.rank;
+    if (
+      snapshot.rows[0].publication_status === 'published' &&
+      group.publication_status === 'published' &&
+      groupMembers.length === valid.length &&
+      valid.length >= 2 &&
+      group.title &&
+      group.title_zh &&
+      group.summary &&
+      group.summary_zh
+    ) {
+      items.push({
+        id: group.id,
+        type: 'company_group',
+        rank,
+        title: group.title,
+        title_zh: group.title_zh,
+        summary: group.summary,
+        summary_zh: group.summary_zh,
+        source: '',
+        url: null,
+        published_at: null,
+        created_at: toIsoString(group.created_at) ?? '',
+        has_full_content: false,
+        contentLength: 0,
+        imageUrl:
+          valid.map((member) => normalizeDigestImageUrl(member.image_url)).find(Boolean) ?? null,
+        sources: valid.map((member) => ({ source: member.source, url: member.url })),
+      });
+    } else {
+      for (const member of valid)
+        items.push({
+          ...toBriefContentItem({ ...member, rank }),
+          imageUrl: normalizeDigestImageUrl(member.image_url),
+        });
+    }
+  }
+  return { suppressedIds, items };
 }
 
 async function loadLongFormItems(

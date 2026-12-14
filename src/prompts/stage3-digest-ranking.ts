@@ -5,6 +5,12 @@ export type Stage3DigestRankingCandidate = {
   summary: string;
   source: string;
   publication?: string | null;
+  unit_type?: 'company_group';
+  group_id?: string;
+  company?: string;
+  sources?: string[];
+  member_count?: number;
+  members?: Array<{ id: string; title: string; summary: string; source: string }>;
 };
 export type Stage3DigestRankingInput = {
   category: string;

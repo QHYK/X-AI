@@ -30,10 +30,12 @@ flowchart LR
     S1 -->|Ignore| X["Ignore"]
     E --> S2["[AI] Stage 2<br/>Event Merge"]
     S2 --> EG["Event Groups"]
+    D --> CG["[AI] Stage 2<br/>Company Grouping"] --> CV["[Code] Stage 3<br/>Membership Validation"] --> DR
     EG --> ER["[AI] Stage 3<br/>Event Ranking"]
     D --> DR["[AI] Stage 3<br/>Digest Ranking"]
     L --> LR["[AI] Stage 3<br/>Long-form Ranking"]
     ER --> S4["[AI] Stage 4<br/>Selected Event Enrichment"]
+    DR --> CE["[AI] Stage 4<br/>Company Group Enrichment"] --> UI
     S4 -. "when necessary" .-> W["[Tool] Web Search"]
     I -->|仅 xkcd| XK["[AI] Post-processing<br/>Comic Explanation"]
     S4 -. "完成后执行" .-> XK
@@ -57,9 +59,9 @@ flowchart LR
 | Capability | Core AI Question |
 |---|---|
 | Stage 1 | 这篇内容是什么？是否值得保留？应该进入哪个 Channel？ |
-| Stage 2 | 这些 Event Candidates 是否属于同一个现实事件或 active event thread？ |
-| Stage 3 | 在各自 Channel 中，哪些内容更重要或更值得投入注意力？ |
-| Stage 4 | 如何把入选 Event 准确整理成可直接阅读的最终内容？ |
+| Stage 2 | Event Candidates 是否属于同一现实事件；Company Digest 是否围绕同一核心公司？ |
+| Stage 3 | 在各自 Channel 中，哪些内容更重要；Company Group 与独立文章如何统一排序？ |
+| Stage 4 | 如何生成最终 Event 内容及独立的 Company Group 双语汇总？ |
 | xkcd Comic Explanation（Daily Post-processing） | 如何基于漫画及可用参考资料，准确解释画面、幽默点和 Title Text？ |
 | Read More | 如何基于完整正文，为用户提供更深入的中文阅读导读？ |
 | D2 Topic Selection | 哪些现有作品值得全文验证？哪些新闻能引出值得探索的知识问题？ |
@@ -145,7 +147,23 @@ Event Candidates
 
 ---
 
+### Company Digest Grouping
+
+**Responsibility**  将同一 Daily 中以相同核心公司为主要对象的 Company Digest 报道组成 Group；不同事件仍可同组。
+
+**Input**  当前 Company Digest 的标题、摘要、可用 Entities、来源与 URL。
+
+**AI Decision**  识别主要公司及其常用名称；背景提及、同业关系、母子公司关系本身不构成同组依据。无法确定主要公司时保留独立文章。
+
+**Output**  至少两个成员的 Group、英文 hint 与事实摘要；不生成最终双语内容。
+
+**Definition of Done**  每篇文章最多属于一个 Group，未分组文章仍可参与 Digest 排名；不修改原始文章，不执行 Ranking 或 Web Search。契约见 [Prompt Spec](07-prompt-spec/daily.md#company-digest-grouping)。
+
+---
+
 ## 4. Stage 3 — Channel Ranking
+
+Company Digest 在 Consolidation 后先由代码验证有效成员。Stage 3 将有效 Company Group 和独立文章作为同一候选集合排序；组内多篇报道提供信息价值与来源质量信号，成员数量本身不决定排名。执行细节见 [Daily Workflow](06-workflow-spec/daily.md#8-stage-3--channel-ranking)。
 
 **Responsibility**
 根据不同 Channel 的产品目标，对候选内容进行相对排序，并在 Event Top 15 确定后纠正误入 Digest 的事件报道。Event、Digest 和 Long-form 使用不同的 Ranking 语义，不进行跨 Channel 排名。
@@ -306,6 +324,20 @@ Topic 本身重要，不代表文章自动值得阅读全文；知名媒体、Op
 - 不引入输入或可靠 Web Search 结果无法支持的事实；
 - 不生成投资建议、价格预测或无依据的影响推断；
 - 最终内容可以直接用于 Daily Brief。
+
+---
+
+### Company Group Enrichment
+
+**Responsibility**  为已排名的有效 Company Group 生成简洁、忠实的双语新闻汇总。
+
+**Input**  核心公司、有效 hint，以及当前有效成员的标题、摘要和来源。
+
+**AI Decision**  去除重复事实，保留同一公司不同新闻的独立信息；不虚构因果关系，不提供投资建议或价格预测。
+
+**Output**  英文和中文 Title、Summary；不生成 Event 专属字段。
+
+**Definition of Done**  内容经过结构化校验且与有效成员一致；不使用 Web Search，不修改成员关系或排名。失败回退及发布见 [Daily Workflow](06-workflow-spec/daily.md#9-stage-4--selected-event-enrichment)，字段契约见 [Prompt Spec](07-prompt-spec/daily.md#company-group-enrichment)。
 
 ---
 

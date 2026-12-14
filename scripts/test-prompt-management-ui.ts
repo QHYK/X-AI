@@ -181,8 +181,8 @@ assert.equal(
   null,
   'Request details do not display Fragment usage',
 );
-assert.match(text(), /19 \/ 22 Registry/);
-assert.equal(document.querySelectorAll('aside li').length, 19);
+assert.match(text(), /23 \/ 26 Registry/);
+assert.equal(document.querySelectorAll('aside li').length, 23);
 await change('Prompt 类型', 'fragment');
 assert.equal(document.querySelectorAll('aside li').length, 3);
 // Filtering is local: no request, navigation, or loss of an unreferenced/new Fragment's edits.
@@ -393,5 +393,5 @@ assert.ok(requests.at(-1)!.url.startsWith('../api/admin/prompts'));
 await act(async () => root.unmount());
 dom.window.close();
 console.log(
-  'PASS Prompt UI: 21 registries, direct keys/dynamic selection, filtering/history, Draft/save/Publish/Activate/rollback, 409 preserves edits, duplicate guard, variants, pinned fragments, basePath',
+  'PASS Prompt UI: 23 registries, direct keys/dynamic selection, filtering/history, Draft/save/Publish/Activate/rollback, 409 preserves edits, duplicate guard, variants, pinned fragments, basePath',
 );

@@ -853,6 +853,103 @@ function StageCard({
             />
           </>
         ) : null}
+        {metrics.stage === 'stage2' && metrics.companyGrouping ? (
+          <>
+            <Metric
+              label="Company grouping status"
+              value={String(metrics.companyGrouping.status ?? '—')}
+            />
+            <Metric
+              label="Company candidates"
+              value={String(metrics.companyGrouping.candidate_count ?? '—')}
+            />
+            <Metric
+              label="Company groups"
+              value={String(metrics.companyGrouping.group_count ?? '—')}
+            />
+            <Metric
+              label="Company Prompt"
+              value={String(metrics.companyGrouping.prompt_version ?? '—')}
+            />
+            <Metric
+              label="Company requests"
+              value={String(metrics.companyGrouping.requests ?? '—')}
+            />
+            <Metric
+              label="Company input tokens"
+              value={String(metrics.companyGrouping.input_tokens ?? '—')}
+            />
+            <Metric
+              label="Company output tokens"
+              value={String(metrics.companyGrouping.output_tokens ?? '—')}
+            />
+            <Metric
+              label="Company duration"
+              value={formatDuration(Number(metrics.companyGrouping.duration_ms ?? 0))}
+            />
+            {metrics.companyGrouping.error ? (
+              <Metric
+                label="Company error"
+                value={String(metrics.companyGrouping.error)}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {metrics.stage === 'stage4' && metrics.companyEnrichment ? (
+          <>
+            <Metric
+              label="Company enrichment"
+              value={
+                metrics.companyEnrichment.error
+                  ? 'failed'
+                  : Array.isArray(metrics.companyEnrichment.errors) &&
+                      metrics.companyEnrichment.errors.length
+                    ? 'partial'
+                    : 'success'
+              }
+            />
+            <Metric
+              label="Company published"
+              value={String(metrics.companyEnrichment.published ?? '—')}
+            />
+            <Metric
+              label="Company fallback"
+              value={String(metrics.companyEnrichment.fallback ?? '—')}
+            />
+            <Metric
+              label="Company reused"
+              value={String(metrics.companyEnrichment.reused ?? '—')}
+            />
+            <Metric
+              label="Company Prompt"
+              value={String(metrics.companyEnrichment.promptVersion ?? '—')}
+            />
+            <Metric
+              label="Company requests"
+              value={String(metrics.companyEnrichment.requests ?? '—')}
+            />
+            <Metric
+              label="Company input tokens"
+              value={String(metrics.companyEnrichment.inputTokens ?? '—')}
+            />
+            <Metric
+              label="Company output tokens"
+              value={String(metrics.companyEnrichment.outputTokens ?? '—')}
+            />
+            <Metric
+              label="Company duration"
+              value={formatDuration(Number(metrics.companyEnrichment.durationMs ?? 0))}
+            />
+            {metrics.companyEnrichment.error ||
+            (Array.isArray(metrics.companyEnrichment.errors) &&
+              metrics.companyEnrichment.errors.length) ? (
+              <Metric
+                label="Company errors"
+                value={String(metrics.companyEnrichment.error ?? metrics.companyEnrichment.errors)}
+              />
+            ) : null}
+          </>
+        ) : null}
         <Metric
           label="Model"
           value={metrics.model ?? 'N/A'}

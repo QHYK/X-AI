@@ -344,6 +344,53 @@ Migration `0010` 将组合唯一索引命名为 `egi_group_content_unique`，Dri
 - FK (`event_group_id`) → `event_groups` (`id`)，ON DELETE `CASCADE`。
 - FK (`processed_content_id`) → `processed_contents` (`id`)，ON DELETE `NO ACTION`。
 
+## `company_group_snapshots`
+
+Stage 2 Company Grouping 的独立、按 Daily 归属的快照；新 Attempt 不覆盖旧快照，Stage 4 在事务中切换可见版本。
+
+| Field | Type | Constraint / Notes |
+|---|---|---|
+| `id` | uuid | PK，默认 `gen_random_uuid()` |
+| `daily_date` | date | NOT NULL |
+| `stage2_run_id` | uuid | nullable；所属 Stage 2 Pipeline Run |
+| `input_hash` | text | NOT NULL；分组输入摘要 |
+| `grouping_status` | text | `success` / `failed` |
+| `publication_status` | text | `draft` / `published` / `archived`，默认 `draft` |
+| `created_at`, `updated_at` | timestamptz | NOT NULL，默认 `now()` |
+
+索引：`(daily_date, created_at)`；每个 `daily_date` 至多一个 `published` 快照。没有 Group 的成功快照仍表示本次分组完成。
+
+## `company_groups`
+
+Group 的排名、双语正文和发布结果；Group 不是 Event。失败时使用成员文章回退。
+
+| Field | Type | Constraint / Notes |
+|---|---|---|
+| `id` | uuid | PK，默认 `gen_random_uuid()` |
+| `snapshot_id` | uuid | NOT NULL，FK → `company_group_snapshots.id`，ON DELETE CASCADE |
+| `company`, `hint`, `ranking_summary` | text | NOT NULL；Stage 2 中间内容 |
+| `representative_content_id` | uuid | nullable，FK → `processed_contents.id` |
+| `ai_rank`, `display_rank` | integer | nullable |
+| `title`, `title_zh`, `summary`, `summary_zh` | text | nullable；完整校验后才能发布 |
+| `content_input_hash` | text | nullable；Stage 4 结果复用依据 |
+| `prompt_version_id` | uuid | nullable；生成所用精确 Prompt Version |
+| `publication_status` | text | `candidate` / `published` / `fallback` |
+| `created_at`, `updated_at` | timestamptz | NOT NULL，默认 `now()` |
+
+`snapshot_id` 建索引。Group 的展示顺序取代表成员的人工 `display_rank`（若有），否则取 Group 排名。
+
+## `company_group_items`
+
+Company Group 的正式成员关系。失效成员保留 lineage，但 `active=false` 后不参与排名、生成与展示。
+
+| Field | Type | Constraint / Notes |
+|---|---|---|
+| `company_group_id` | uuid | NOT NULL，FK → `company_groups.id`，ON DELETE CASCADE |
+| `processed_content_id` | uuid | NOT NULL，FK → `processed_contents.id` |
+| `active` | boolean | NOT NULL，默认 `true` |
+
+同一 Group 的成员 ID 唯一，`processed_content_id` 建索引；每篇文章最多归入当次 Company Grouping 的一个 Group，由应用校验。
+
 ## `stage4_runs`
 
 记录一个 Review Snapshot 的 Stage4 生成与发布执行。
