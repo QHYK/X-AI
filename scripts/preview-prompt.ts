@@ -31,7 +31,6 @@ import {
   createStage1MicroBatches,
   loadStage1EvaluationArticles,
   resolveStage1BatchConfig,
-  stage1ProviderForLogicalBatch,
 } from '../src/processing/stage1-job.js';
 import { buildStage1BatchInput } from '../src/processing/stage1-contract.js';
 import { prepareStage1Request } from '../src/processing/stage1-llm.js';
@@ -152,7 +151,7 @@ export async function preparePromptPreview(
         const articles = await loadStage1EvaluationArticles(db, scope);
         const batch = createStage1MicroBatches(articles, resolveStage1BatchConfig())[0];
         if (!batch) throw new Error(`No Stage1 articles for ${scope.dailyDate}; provide --date.`);
-        const provider = stage1ProviderForLogicalBatch(1, resolveStageLlmProvider('stage1'));
+        const provider = resolveStageLlmProvider('stage1');
         const prepared = await prepareStage1Request(
           buildStage1BatchInput(batch),
           resolveProviderLlmModel(provider),

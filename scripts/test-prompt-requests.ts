@@ -35,14 +35,14 @@ const globals = globalThis as typeof globalThis & {
     options?: { category?: string; variant?: string },
   ) => unknown;
   __promptWireBatch?: (articles: unknown, options: unknown) => unknown;
-  __promptWireClient?: () => unknown;
+  __promptWireClient?: (options?: { provider?: string }) => unknown;
   __promptWireAgent?: (options: unknown, input: unknown, runOptions: unknown) => unknown;
 };
 const dataModule = (source: string) =>
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const clientUrl = pathToFileURL(resolve('src/processing/llm-client.ts')).href;
 const mockClient = dataModule(`export * from ${JSON.stringify(clientUrl)};
-export function createLlmClient() { return globalThis.__promptWireClient(); }`);
+export function createLlmClient(options) { return globalThis.__promptWireClient(options); }`);
 const mockStage1 = dataModule(
   `export async function runStage1BatchLlm(articles,options) { return globalThis.__promptWireBatch(articles,options); }`,
 );
@@ -492,32 +492,36 @@ try {
   globals.__promptWireBatch = (articles, options) => stage1.runStage1BatchLlm(articles, options);
   const originalClient = globals.__promptWireClient;
   let rejectMultiArticleBatch = false;
-  globals.__promptWireClient = () => ({
-    structured: {
-      create: async (args: { input: { content: { text: string }[] }[] }) => {
-        captured.push(structuredClone(args));
-        const data = JSON.parse(args.input[0].content[0].text);
-        return {
-          id: 'mock',
-          output_text:
-            rejectMultiArticleBatch && data.articles.length > 1
-              ? '{}'
-              : JSON.stringify({
-                  results: data.articles.map((a: { temp_id: string }) => ({
-                    temp_id: a.temp_id,
-                    category: 'General',
-                    tags: [],
-                    entities: [],
-                    entities_zh: [],
-                    routing: 'Ignore',
-                    generated_content: { summary: '', summary_zh: '', title_zh: '' },
-                  })),
-                }),
-        };
+  const providerCalls: string[] = [];
+  globals.__promptWireClient = (options) => {
+    if (options?.provider) providerCalls.push(options.provider);
+    return {
+      structured: {
+        create: async (args: { input: { content: { text: string }[] }[] }) => {
+          captured.push(structuredClone(args));
+          const data = JSON.parse(args.input[0].content[0].text);
+          return {
+            id: 'mock',
+            output_text:
+              rejectMultiArticleBatch && data.articles.length > 1
+                ? '{}'
+                : JSON.stringify({
+                    results: data.articles.map((a: { temp_id: string }) => ({
+                      temp_id: a.temp_id,
+                      category: 'General',
+                      tags: [],
+                      entities: [],
+                      entities_zh: [],
+                      routing: 'Ignore',
+                      generated_content: { summary: '', summary_zh: '', title_zh: '' },
+                    })),
+                  }),
+          };
+        },
       },
-    },
-    close: async () => {},
-  });
+      close: async () => {},
+    };
+  };
   const rows = [
     {
       content: 'content high',
@@ -566,6 +570,7 @@ try {
   let reads = 0;
   let failRead = false;
   let activeRows = rows;
+  let articleCount = 2;
   const db = {
     query: async (sql: string, values: unknown[] = []) => {
       if (sql.includes('from memories')) {
@@ -590,7 +595,7 @@ try {
       }
       if (sql.includes('from raw_articles ra'))
         return {
-          rows: [1, 2].map((id) => ({
+          rows: Array.from({ length: articleCount }, (_, index) => index + 1).map((id) => ({
             id: String(id),
             title: `Title ${id}`,
             contentText: 'Body',
@@ -759,9 +764,47 @@ try {
     assert.equal(split.ignoredCount, 2);
     assert.equal(split.splitCount, 1);
     assert.equal(reads, 1);
-    assert.equal(captured.length, 4, 'Initial Codex, Provider fallback and two split batches');
+    assert.equal(
+      captured.length,
+      3,
+      'One failed batch and two split batches, without Provider fallback',
+    );
     for (const args of captured as { input: { content: { text: string }[] }[] }[])
       assert.equal(JSON.parse(args.input[0].content[0].text).memory, context);
+
+    const previousStage1Provider = process.env.STAGE1_LLM_PROVIDER;
+    try {
+      articleCount = 16;
+      rejectMultiArticleBatch = false;
+      delete process.env.STAGE1_LLM_PROVIDER;
+      providerCalls.length = 0;
+      const defaultRun = await withPromptBindings<
+        import('../src/processing/stage1-job.js').Stage1JobSummary
+      >(
+        memory.db,
+        databasePromptBinder(memory.db, 'discovery', 'provider-default'),
+        () => job.processStage1Batch(db, { batchSize: 1, concurrency: 4, maxRetries: 0 }),
+      );
+      assert.equal(defaultRun.ignoredCount, 16);
+      assert.deepEqual(providerCalls, Array(16).fill('codex'));
+
+      process.env.STAGE1_LLM_PROVIDER = 'deepseek';
+      providerCalls.length = 0;
+      const overriddenRun = await withPromptBindings<
+        import('../src/processing/stage1-job.js').Stage1JobSummary
+      >(
+        memory.db,
+        databasePromptBinder(memory.db, 'discovery', 'provider-override'),
+        () => job.processStage1Batch(db, { batchSize: 1, concurrency: 4, maxRetries: 0 }),
+      );
+      assert.equal(overriddenRun.ignoredCount, 16);
+      assert.deepEqual(providerCalls, Array(16).fill('deepseek'));
+    } finally {
+      articleCount = 2;
+      if (previousStage1Provider === undefined) delete process.env.STAGE1_LLM_PROVIDER;
+      else process.env.STAGE1_LLM_PROVIDER = previousStage1Provider;
+    }
+
     captured.length = 0;
     failRead = true;
     await assert.rejects(() => job.processStage1Batch(db), /Memory read failure/);

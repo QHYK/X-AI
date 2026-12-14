@@ -5,7 +5,7 @@ import {
 } from './read-more-eligibility.js';
 import { canFetchReadMoreArticle } from './read-more-whitelist.js';
 import { getOrFetchArticle, type ArticleDocument } from './article-fetch-cache.js';
-import { fetchDiscoveryArticle } from '../discovery/fetch-content.js';
+import { fetchReadMoreArticle } from './read-more-firecrawl.js';
 import { extractFirecrawlContent } from '../processing/content-completion.js';
 import { productionPrompt, withPromptBindings, databasePromptBinder } from './prompts/runtime.js';
 /**
@@ -82,7 +82,7 @@ export async function generateReadMoreSummary(
             fetchDocument: () =>
               options.fetchDocument
                 ? options.fetchDocument(row.url!)
-                : fetchDiscoveryArticle(row.url!, { maxRetries: 0 }),
+                : fetchReadMoreArticle(row.url!),
           },
         );
         signal.throwIfAborted();

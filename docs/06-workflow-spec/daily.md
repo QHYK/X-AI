@@ -386,7 +386,7 @@ raw_articles.stage1_status IN ("pending", "failed")
 
 Stage 1 为减少请求数量使用 micro-batch，但每篇文章仍独立判断。
 
-Provider 按逻辑 Batch 编号分配，不受并发完成顺序影响。初始批次优先尝试 Codex；其既有 retry 耗尽后，仅该 Batch 回退到当前配置的 Stage1 Provider；其余批次直接使用当前配置的 Provider。批次边界以 `src/processing/stage1-job.ts` 的 `CODEX_LOGICAL_BATCH_COUNT` / `stage1ProviderForLogicalBatch()` 为准，配置与诊断入口见 `../09-operations.md` §5.4，本节不重复维护该数值。
+所有 Batch 使用同一个 Stage 1 Provider：未显式配置时为 Codex，`STAGE1_LLM_PROVIDER` 可覆盖。正常 Retry 耗尽后按既有规则拆分失败 Batch，拆分后的 Batch 仍使用该 Provider。配置与诊断入口见 `../09-operations.md` §5.4。
 
 当前默认：
 

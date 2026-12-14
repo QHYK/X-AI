@@ -10,6 +10,8 @@ import {
 import { resolveContentCompletionRuntimeConfig } from "../src/processing/content-completion.js";
 import { resolveRssRuntimeConfig } from "../src/collectors/rss.js";
 import { runStage2MergeLlm } from "../src/processing/stage2-llm.js";
+import { withPromptBindings } from "../src/lib/prompts/runtime.js";
+import { PromptMemory } from "./fixtures/prompt-runtime.js";
 
 // The imported modules above are evaluated before dotenv loading. Their values
 // must still reflect `.env.local` once a pipeline operation starts.
@@ -50,7 +52,10 @@ try {
   assert.equal(childEnvironment.STAGE2_LLM_TIMEOUT_MS, "130000");
 
   let observedStage2Timeout: number | undefined;
-  const stage2Result = await runStage2MergeLlm(
+  const prompts = new PromptMemory();
+  const runWithPrompt = <T>(work: () => Promise<T>) =>
+    withPromptBindings(prompts.db, (_key, active) => active(), work, { binding: 'active' });
+  const stage2Result = await runWithPrompt(() => runStage2MergeLlm(
     { event_candidates: [{ temp_id: "E001", title: "Fixture" }] } as never,
     {
       request: async (_request, requestOptions) => {
@@ -62,14 +67,14 @@ try {
         };
       },
     },
-  );
+  ));
   assert.equal(stage2Result.success, true);
   assert.equal(observedStage2Timeout, 130000);
 
   const emptyEnvironment: NodeJS.ProcessEnv = { NODE_ENV: "test" };
   assert.equal(resolveStageLlmRuntimeConfig("stage1", emptyEnvironment).timeoutMs, 45000);
   assert.equal(resolveStageLlmRuntimeConfig("stage2", emptyEnvironment).maxRetries, 0);
-  await runStage2MergeLlm(
+  await runWithPrompt(() => runStage2MergeLlm(
     { event_candidates: [{ temp_id: "E001", title: "Fixture" }] } as never,
     {
       timeoutMs: 77777,
@@ -82,7 +87,7 @@ try {
         };
       },
     },
-  );
+  ));
 } finally {
   for (const key of keys) {
     const value = previous.get(key);

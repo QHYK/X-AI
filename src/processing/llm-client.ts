@@ -107,14 +107,14 @@ const DEFAULT_MODELS: Record<LlmProvider, string> = {
 };
 
 const DEFAULT_STAGE_PROVIDERS: Record<LlmStage, LlmProvider> = {
-  stage1: 'openai',
-  stage2: 'deepseek',
-  stage3: 'openai',
-  stage4: 'openai',
+  stage1: 'codex',
+  stage2: 'codex',
+  stage3: 'codex',
+  stage4: 'codex',
 };
 
 export function resolveLlmProvider(value = process.env.LLM_PROVIDER): LlmProvider {
-  const provider = value?.trim().toLowerCase() || 'openai';
+  const provider = value?.trim().toLowerCase() || 'codex';
   if (
     provider === 'openai' ||
     provider === 'deepseek' ||

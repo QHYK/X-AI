@@ -17,7 +17,6 @@ import { resolveStageLlmModel, resolveStageLlmProvider, type LlmProvider } from 
 import { resolveDailyScope, type PublishedAtScope } from '../lib/daily-scope.js';
 
 type Queryable = Pick<Pool | PoolClient, 'query'>;
-const CODEX_LOGICAL_BATCH_COUNT = 15;
 
 export type Stage1JobOptions = Stage1LlmOptions & {
   dailyDate?: string;
@@ -40,7 +39,6 @@ export type Stage1AttemptRecord = {
   attempt: number;
   type: 'initial' | 'retry' | 'split';
   provider: LlmProvider;
-  codexFallbackToDefaultProvider: boolean;
   status: 'success' | 'failed';
   errorType: string | null;
   error: string | null;
@@ -127,7 +125,7 @@ export async function processStage1Batch(
   const memoryContext = batches.length
     ? formatMemories(await getActiveMemories(pool, { types: ['content'] }))
     : '';
-  const defaultProvider = options.provider ?? resolveStageLlmProvider('stage1');
+  const provider = options.provider ?? resolveStageLlmProvider('stage1');
   const batchResults = await runWithConcurrency(batches, concurrency, async (batch, index) =>
     processStage1MicroBatch(
       pool,
@@ -137,8 +135,7 @@ export async function processStage1Batch(
       `batch-${String(index + 1).padStart(3, '0')}`,
       null,
       index + 1,
-      stage1ProviderForLogicalBatch(index + 1, defaultProvider),
-      defaultProvider,
+      provider,
     ),
   );
   const results = batchResults.flatMap((result) => result.results);
@@ -168,22 +165,6 @@ export async function processStage1Batch(
     tokenUsage,
     results,
   };
-}
-
-/** Provider assignment is based on deterministic logical batch order, not completion order. */
-export function stage1ProviderForLogicalBatch(
-  logicalBatchNumber: number,
-  defaultProvider: LlmProvider,
-): LlmProvider {
-  return logicalBatchNumber <= CODEX_LOGICAL_BATCH_COUNT ? 'codex' : defaultProvider;
-}
-
-export function shouldFallbackCodexBatch(
-  logicalBatchNumber: number,
-  provider: LlmProvider,
-  success: boolean,
-): boolean {
-  return logicalBatchNumber <= CODEX_LOGICAL_BATCH_COUNT && provider === 'codex' && !success;
 }
 
 export function resolveStage1BatchConfig(
@@ -415,52 +396,30 @@ async function processStage1MicroBatch(
   parentBatchId: string | null = null,
   logicalBatchNumber = 1,
   provider: LlmProvider = resolveStageLlmProvider('stage1'),
-  defaultProvider: LlmProvider = resolveStageLlmProvider('stage1'),
 ): Promise<Stage1MicroBatchResult> {
   const dailyDate = options.dailyDate ?? resolveDailyScope(undefined).dailyDate;
-  const runWithProvider = async (
-    requestedProvider: LlmProvider,
-    codexFallbackToDefaultProvider: boolean,
-  ) =>
-    runStage1BatchLlm(articles, {
-      ...options,
-      provider: requestedProvider,
-      // A Stage1 model override belongs to the configured/default provider;
-      // Codex must resolve its own existing CODEX_MODEL configuration.
-      model: requestedProvider === 'codex' ? undefined : options.model,
-      onAttempt: async (event) => {
-        await options.onAttempt?.(event);
-        await (options as Stage1JobOptions).onAttemptRecord?.({
-          batchId,
-          logicalBatchNumber,
-          parentBatchId,
-          articleCount: articles.length,
-          attempt: event.attempt,
-          type: event.attempt > 1 ? 'retry' : parentBatchId ? 'split' : 'initial',
-          provider: event.provider,
-          codexFallbackToDefaultProvider,
-          status: event.status,
-          errorType: event.errorType,
-          error: event.error,
-          durationMs: event.durationMs,
-        });
-      },
-    });
-  let llmResult = await runWithProvider(provider, false);
-  let metrics = createBatchMetrics(llmResult);
-  let attemptsForThisBatch = llmResult.attempts;
-  let providerForSplit = provider;
-
-  // Only the initial logical batches 1–15 are assigned to Codex. After its
-  // normal retry budget is exhausted, retry this one batch with the existing
-  // Stage1 provider; other logical batches keep their predetermined provider.
-  if (shouldFallbackCodexBatch(logicalBatchNumber, provider, llmResult.success)) {
-    const fallbackResult = await runWithProvider(defaultProvider, true);
-    metrics = mergeBatchMetrics(metrics, createBatchMetrics(fallbackResult));
-    attemptsForThisBatch += fallbackResult.attempts;
-    llmResult = fallbackResult;
-    providerForSplit = defaultProvider;
-  }
+  const llmResult = await runStage1BatchLlm(articles, {
+    ...options,
+    provider,
+    onAttempt: async (event) => {
+      await options.onAttempt?.(event);
+      await options.onAttemptRecord?.({
+        batchId,
+        logicalBatchNumber,
+        parentBatchId,
+        articleCount: articles.length,
+        attempt: event.attempt,
+        type: event.attempt > 1 ? 'retry' : parentBatchId ? 'split' : 'initial',
+        provider: event.provider,
+        status: event.status,
+        errorType: event.errorType,
+        error: event.error,
+        durationMs: event.durationMs,
+      });
+    },
+  });
+  const metrics = createBatchMetrics(llmResult);
+  const attemptsForThisBatch = llmResult.attempts;
 
   if (llmResult.success) {
     return {
@@ -501,8 +460,7 @@ async function processStage1MicroBatch(
     `${batchId}.left`,
     batchId,
     logicalBatchNumber,
-    providerForSplit,
-    defaultProvider,
+    provider,
   );
   const right = await processStage1MicroBatch(
     pool,
@@ -512,8 +470,7 @@ async function processStage1MicroBatch(
     `${batchId}.right`,
     batchId,
     logicalBatchNumber,
-    providerForSplit,
-    defaultProvider,
+    provider,
   );
 
   return {

@@ -106,7 +106,7 @@ async function main() {
         scope_start_at: summary.scopeStartAt,
         scope_end_at: summary.scopeEndAt,
         model: summary.model,
-        provider_strategy: `logical batches 1-15: codex; subsequent batches and Codex fallback: ${resolveStageLlmProvider('stage1')}`,
+        provider_strategy: `all batches: ${resolveStageLlmProvider('stage1')}`,
         legacy_prompt_version: STAGE1_PROMPT_VERSION,
         duration_ms: artifact.durationMs,
         candidate_count: summary.loadedCount,
@@ -147,7 +147,7 @@ async function main() {
           fallback_batch_count: summary.fallbackBatchCount,
           split_count: summary.splitCount,
           singleton_batch_count: summary.singletonBatchCount,
-          provider_strategy: `logical batches 1-3: codex; subsequent batches and Codex fallback: ${resolveStageLlmProvider('stage1')}`,
+          provider_strategy: `all batches: ${resolveStageLlmProvider('stage1')}`,
         },
       });
       console.log(JSON.stringify({ ...summary, runtimeDir: runDir }, null, 2));

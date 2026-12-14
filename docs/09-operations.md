@@ -350,7 +350,7 @@ npm run eval:stage3:long-form -- --run-id=UUID
 | `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` / `KIMI_API_KEY` / `MOONSHOT_API_KEY` / `CODEX_API_KEY` | 对应 LLM Provider | 所选 Provider 必需；Kimi 接受任一 Kimi/Moonshot key |
 | `OPENAI_BASE_URL` / `DEEPSEEK_BASE_URL` / `KIMI_BASE_URL` / `CODEX_BASE_URL` | 对应 Provider endpoint | 未设置使用 `llm-client.ts` 的 provider 默认值 |
 | `OPENAI_MODEL` / `DEEPSEEK_MODEL` / `KIMI_MODEL` / `CODEX_MODEL` | 对应 Provider model | 未设置使用 `llm-client.ts` 的 provider 默认值 |
-| `LLM_PROVIDER` | generic LLM client / provider diagnostics | 默认 `openai` |
+| `LLM_PROVIDER` | 共享 Production LLM Client 的 Provider 覆盖 | 未设置时默认 `codex`；独立 Provider diagnostic 自有默认值 |
 | `LLM_MODEL` | generic LLM model override | 覆盖 Provider model 解析 |
 | `DISCOVERY_LLM_PROVIDER` | Discovery D2 / D4 与 Editorial Generate shared Provider | 覆盖既有 `LLM_PROVIDER`；模型、Base URL 与 API Key 均由该 Provider 的既有配置解析 |
 | `DISCOVERY_D2_PROVIDER` / `DISCOVERY_D4_PROVIDER` | Discovery D2 / D4 stage Provider | 优先级最高；覆盖 `DISCOVERY_LLM_PROVIDER` |
@@ -360,7 +360,7 @@ npm run eval:stage3:long-form -- --run-id=UUID
 | `DISCOVERY_D3_TIMEOUT_MS` / `DISCOVERY_D5_TIMEOUT_MS` | 对应 Agent Run 整体 timeout | 默认 `480000` ms；D5 未设置时回退 D3 值 |
 | `DISCOVERY_D3_MAX_TURNS` / `DISCOVERY_D5_MAX_TURNS` | 对应 Agent 最大轮数 | 默认 `8`；D5 未设置时回退 D3 值 |
 | `DISCOVERY_FETCH_CONTENT_TIMEOUT_MS` | D3 / D5 `fetch_content` 单次工具 timeout | 默认 `90000` ms |
-| `STAGE1_LLM_PROVIDER` / `STAGE2_LLM_PROVIDER` / `STAGE3_LLM_PROVIDER` / `STAGE4_LLM_PROVIDER` | 对应正式 Stage 的 Provider | 默认依次为 `openai`、`deepseek`、`openai`、`openai` |
+| `STAGE1_LLM_PROVIDER` / `STAGE2_LLM_PROVIDER` / `STAGE3_LLM_PROVIDER` / `STAGE4_LLM_PROVIDER` | 对应正式 Stage 的 Provider | 未设置时均默认 `codex`；仍覆盖对应 Stage 的代码默认值 |
 | `LLM_DEBUG_HTTP` | LLM 请求诊断日志 | 仅 `true` 启用；输出经过脱敏的 HTTP 诊断 |
 | `BRIEF_API_ALLOWED_ORIGIN` | Brief / read-more API 的 CORS allowlist | 逗号分隔 origin；空值不配置额外 allowlist |
 | `READ_MORE_LLM_TIMEOUT_MS` | read-more API LLM timeout | 默认 `120000` ms |
@@ -412,6 +412,8 @@ npm run analyze:content-completion -- --days=7 --min-samples=10 --output=runtime
 | `CONTENT_COMPLETION_FIRECRAWL_TIMEOUT_MS` | `30000` ms | 单次 Firecrawl timeout |
 | `CONTENT_COMPLETION_FIRECRAWL_MAX_RETRIES` | `2` | 单次 Firecrawl 最大重试数 |
 
+Read More 仅在缓存未命中且需要 Firecrawl 抓取时，按**请求发生时的 Asia/Shanghai 自然日**选择 Key。每月 1–10 日依次尝试 `FIRECRAWL_API_KEY` → `_2` → `_3`，11–20 日为 `_2` → `_3` → 主 Key，21 日至月末为 `_3` → 主 Key → `_2`；下月重新循环。跳过未配置、空值及凭据重复的 Key。只有 Firecrawl Scrape 明确返回 HTTP 402（额度或 Key 支出上限不足）时才尝试下一个不同 Key，单次最多三个；网络错误、超时、HTTP 429、目标站点失败及其他错误不触发切换。额度耗尽仅影响当前抓取请求，后续请求重新按日期顺序尝试；不跨请求缓存耗尽状态。全部可用 Key 耗尽或无可用 Key 时抓取失败。日志只记录首选与实际使用的环境变量名称、额度切换原因及次数，不输出凭据。此规则不改变 Content Completion 三池、Discovery 或其他 Firecrawl 调用。
+
 `npm run collect:rss` 完成 Feed 插入和去重后，会对 TechCrunch、CNBC: World Top News & Analysis、MIT Technology Review、ScienceDaily: Science、Scientific American 科学美国人本次 Feed 涉及且仍无图的 Raw Article 尝试网页 `<head>` 图片补全。单页 12 秒、最多读取 1 MiB，并发总量最多 3、同域名最多 1；失败仅写统计日志，不使已成功的 RSS 采集失败。只读抽样诊断可运行 `npm run audit:rss-images -- --per-source=1`（每 Source 允许 1–5）；它读取最近七天的无图文章并请求网页，不写库，也不执行 RSS Collector。
 
 ### 5.4 Stage 执行与 LLM 调用
@@ -437,7 +439,6 @@ Stage2 关闭 SDK 自动重试，使用自己的 retry loop；`STAGE2_LLM_MAX_RE
 | `STAGE3_LLM_MAX_RETRIES` | `2` | Stage3 Event/Consolidation/Digest/Long-form 单请求额外重试数，上限 2（总请求最多 3）；HTTP 503 每次重试等待至少 60 秒，若有效 `Retry-After` 更长则按其等待；SDK 自动重试为 0 |
 | `STAGE3_LLM_RETRY_DELAY_MS` | `1000` ms | Stage3 Event/Consolidation/Digest/Long-form retry delay |
 
-Stage 1 的逻辑 Batch 1–15 使用已有 Codex 配置；Codex retry 耗尽后回退当前 `STAGE1_LLM_PROVIDER`（未设置时使用项目默认）。每个 Batch 的实际 provider、retry、fallback 与脱敏错误见 `runtime/stage1/<run-id>/attempts.jsonl`。
 | `STAGE4_LLM_TIMEOUT_MS` | `240000` ms | Stage4 单 request timeout |
 | `STAGE4_LLM_MAX_RETRIES` | `2` | Stage4 transient-error 最大重试数 |
 | `STAGE4_LLM_RETRY_DELAY_MS` | `1000` ms | Stage4 retry delay |
@@ -469,7 +470,7 @@ npm run test:content-completion-runtime
 npm run test:content-completion-pools
 npm run test:content-completion-reliability
 npm run test:xkcd-enrichment
-npm run test:stage1-codex-rollout
+npm run test:llm-provider-defaults
 npm run test:stage2-retry
 npm run test:company-digest-grouping
 npm run test:company-brief
@@ -528,6 +529,7 @@ npm run test:event-review-ui
 npm run test:event-consolidation-review
 npm run test:model-evaluation
 npm run test:read-more-cache
+npm run test:read-more-firecrawl-key
 npm run test:brief-read-more-availability
 npm run test:manual-in-depth
 npm run test:manual-in-depth-ui
@@ -641,7 +643,6 @@ Discovery Run 的正式恢复边界见 `06-workflow-spec/discovery.md` §8.3。�
 | `test-pre-stage1-duplicates.ts` | Regression test | `test:pre-stage1-duplicates` |
 | `test-ranking-review.ts` | Regression test | `test:ranking-review` |
 | `test-stage1-chat-structured.ts` | Reusable diagnostic | `test:stage1:chat`；真实 DB/LLM 调用 |
-| `test-stage1-codex-rollout.ts` | Regression test | `test:stage1-codex-rollout` |
 | `test-stage1-persistence.ts` | Regression test | `test:stage1-persistence` |
 | `test-read-more-cache.ts` | Regression test | `test:read-more-cache` |
 | `test-brief-read-more-availability.ts` | Regression test | `test:brief-read-more-availability` |

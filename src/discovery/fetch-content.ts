@@ -68,6 +68,7 @@ export async function fetchDiscoveryArticle(
     fetchImpl?: FetchLike;
     timeoutMs?: number;
     maxRetries?: number;
+    onHttpError?: (status: number) => void;
   } = {},
 ): Promise<ArticleDocument> {
   const validatedUrl = validateUrl(url);
@@ -157,6 +158,7 @@ export async function fetchDiscoveryArticle(
           : markdown
             ? `Firecrawl HTTP ${response.status}`
             : 'Firecrawl returned no readable markdown.';
+      if (!response.ok) options.onHttpError?.(response.status);
       if ((response.status !== 429 && response.status < 500) || attempt === maxRetries) {
         return failedArticle(validatedUrl, lastError);
       }

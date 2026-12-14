@@ -62,6 +62,7 @@
 ## 4. Implementation Rules
 
 - 使用 TypeScript。
+- Production LLM Request 默认使用 Codex Provider，复用现有共享 Codex Client、Endpoint、Model 配置及 Prompt Registry；只有明确的能力限制、兼容性问题或已确认业务需求才选其他 Provider。保留显式配置覆盖，不在请求中硬编码模型名称；Evaluation 和独立 Provider 诊断工具保留各自的默认行为。
 - 优先使用成熟 Library，不重复实现已有基础能力。
 - 系统边界的数据结构保持明确类型。
 - LLM Structured Output 必须通过 Schema Validation 后才能进入 Application Logic 或 Persistence。

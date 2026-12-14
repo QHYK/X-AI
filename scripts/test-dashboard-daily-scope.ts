@@ -364,7 +364,8 @@ try {
     now: new Date("2026-08-20T16:30:00.000Z"),
     rootDir: runtimeRoot,
   });
-  const dashboardWithoutPipelineRunsTable = await getDashboardData(createDashboardPool([], { missingPipelineRunsTable: true }), {
+  const missingPipelineRunQueries: CapturedQuery[] = [];
+  const dashboardWithoutPipelineRunsTable = await getDashboardData(createDashboardPool(missingPipelineRunQueries, { missingPipelineRunsTable: true }), {
     now: new Date("2026-08-20T16:30:00.000Z"),
     rootDir: runtimeRoot,
   });
@@ -376,10 +377,12 @@ try {
       dashboardWithDuplicateFilter.details.duplicateFilter?.outputCount === 7,
   });
   checks.push({
-    name: "Dashboard keeps runtime-only Stage metrics when the pipeline_runs migration is absent",
+    name: "Dashboard keeps runtime-only Stage metrics when its pipeline_runs lookup reports a missing table",
     passed:
       dashboardWithoutPipelineRunsTable.details.stages.stage1?.model === "stage1-model" &&
-      dashboardWithoutPipelineRunsTable.details.stages.stage4?.status === "partial",
+      dashboardWithoutPipelineRunsTable.details.stages.stage4?.status === "partial" &&
+      missingPipelineRunQueries.some((query) => query.text.includes("select distinct on (daily_date, step)") && query.text.includes("from pipeline_runs")) &&
+      missingPipelineRunQueries.some((query) => query.text.includes("from company_group_snapshots s") && query.text.includes("from pipeline_runs where daily_date=$1::date and step='stage2'") && query.values?.[0] === "2026-08-20"),
   });
   const dashboardWithCompleteLlmCounts = await getDashboardData(createDashboardPool([]), {
     now: new Date("2026-08-21T16:30:00.000Z"),
@@ -432,6 +435,9 @@ function createDashboardPool(
   return {
     query: (async (text: string, values?: unknown[]) => {
       queries.push({ text, values });
+      // This fixture has no Company snapshot; its nested Stage 2 lookup is not
+      // the Dashboard metrics query whose missing-table fallback is under test.
+      if (text.includes("from company_group_snapshots s")) return { rows: [] };
       if (options.missingPipelineRunsTable && text.includes("from pipeline_runs")) {
         throw Object.assign(new Error('relation "pipeline_runs" does not exist'), { code: "42P01" });
       }
